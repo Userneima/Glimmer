@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Editor, useEditorState } from '@tiptap/react';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import {
@@ -20,10 +20,13 @@ import {
 } from 'lucide-react';
 
 import { t } from '../../i18n';
+import { formatEditedStamp } from '../../utils/date';
 import { indentEditorSelection, outdentEditorSelection } from '../../utils/editorIndentation';
 
 interface EditorToolbarProps {
   editor: Editor;
+  wordCount: number;
+  editedAt: number;
 }
 
 type ToolbarButtonProps = {
@@ -32,7 +35,6 @@ type ToolbarButtonProps = {
   disabled?: boolean;
   children: React.ReactNode;
   title: string;
-  className?: string;
 };
 
 type OrderedListInfo = {
@@ -94,8 +96,11 @@ const setOrderedListStart = (editor: Editor, start: number) => {
   view.focus();
 };
 
-const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, isActive, disabled = false, children, title, className = '' }) => {
+// 图标按钮：28×28、无边框，靠底色和颜色表示悬停与当前状态。
+// 触摸端要在 touchend 里补一次点击，否则手指抬起时按钮先失焦、命令落不到正文上。
+const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, isActive = false, disabled = false, children, title }) => {
   const touchCommandHandledRef = React.useRef(false);
+  const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
 
   return (
     <button
@@ -110,15 +115,21 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, isActive, disabl
       }}
       title={title}
       disabled={disabled}
+      aria-pressed={isActive}
       onMouseDown={(event) => {
         event.preventDefault();
       }}
       onTouchStart={(event) => {
-        if (disabled) return;
-        event.preventDefault();
+        // 不在这里 preventDefault：工具条要能横滑。只记下起点，抬起时判断是点还是滑。
+        const touch = event.touches[0];
+        touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
       }}
       onTouchEnd={(event) => {
         if (disabled) return;
+        const start = touchStartRef.current;
+        const touch = event.changedTouches[0];
+        touchStartRef.current = null;
+        if (start && touch && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) return;
         event.preventDefault();
         touchCommandHandledRef.current = true;
         onClick();
@@ -126,30 +137,39 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, isActive, disabl
           touchCommandHandledRef.current = false;
         }, 350);
       }}
-      className={`p-2 rounded-lg transition-colors duration-200 active:scale-95 flex items-center justify-center w-10 h-10 ${disabled ? 'cursor-not-allowed opacity-40 active:scale-100' : ''} ${className}`}
-      style={{
-        backgroundColor: isActive ? 'var(--glimmer-surface-active)' : 'transparent',
-        color: isActive ? 'var(--aurora-accent)' : 'var(--aurora-secondary)'
-      }}
-      onMouseEnter={(e) => {
-        if (!isActive && !disabled) {
-          e.currentTarget.style.backgroundColor = 'var(--glimmer-surface-card-hover)';
-          e.currentTarget.style.color = 'var(--aurora-accent)';
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isActive && !disabled) {
-          e.currentTarget.style.backgroundColor = 'transparent';
-          e.currentTarget.style.color = 'var(--aurora-secondary)';
-        }
-      }}
+      className="editor-toolbar-button"
     >
       {children}
     </button>
   );
 };
 
-export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
+export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount, editedAt }) => {
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [isStuck, setIsStuck] = useState(false);
+
+  // 只有吸在顶上的时候才画分隔线、加底色。滚动容器由 AppLayout 提供，
+  // 用 data-editor-scroll 标出来，桌面和手机是同一个判断。
+  useEffect(() => {
+    const bar = toolbarRef.current;
+    const scroller = bar?.closest('[data-editor-scroll]');
+    if (!bar || !(scroller instanceof HTMLElement)) return;
+
+    const update = () => {
+      const stuck = scroller.scrollTop > 0
+        && bar.getBoundingClientRect().top <= scroller.getBoundingClientRect().top + 1;
+      setIsStuck(stuck);
+    };
+
+    update();
+    scroller.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      scroller.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
   const orderedListState = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => {
@@ -200,130 +220,116 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
     input.click();
   }, [editor]);
 
-
-
-
   const renderHeadingIcon = (level: number) => {
-    const iconProps = { size: 16 };
-    
     // 为所有标题级别使用相同的居中容器，确保对齐一致
     return (
       <span className="flex items-center justify-center">
-        {level === 1 && <Heading1 {...iconProps} />}
-        {level === 2 && <Heading2 {...iconProps} />}
-        {level === 3 && <Heading3 {...iconProps} />}
+        {level === 1 && <Heading1 size={16} />}
+        {level === 2 && <Heading2 size={16} />}
+        {level === 3 && <Heading3 size={16} />}
         {level >= 4 && <span className="text-xs">H{level}</span>}
       </span>
     );
   };
 
   return (
-    <>
-      <div className="glimmer-panel-header p-3 flex flex-wrap gap-0.5 border-b">
-      <ToolbarButton
-        onClick={() => editor.chain().focus().undo().run()}
-        title={t('Undo')}
-      >
-        <Undo size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-      <ToolbarButton
-        onClick={() => editor.chain().focus().redo().run()}
-        title={t('Redo')}
-      >
-        <Redo size={18} strokeWidth={1.75} />
-      </ToolbarButton>
+    <div ref={toolbarRef} className={`editor-toolbar sticky top-0 z-20${isStuck ? ' is-stuck' : ''}`}>
+      <div className="glimmer-content-column editor-toolbar-inner">
+        <div className="editor-toolbar-tools" role="toolbar" aria-label={t('Formatting')}>
+          <div className="editor-toolbar-group">
+            <ToolbarButton onClick={() => editor.chain().focus().undo().run()} title={t('Undo')}>
+              <Undo size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().redo().run()} title={t('Redo')}>
+              <Redo size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+          </div>
 
-      <div className="flex">
-        {Array.from({ length: maxVisibleHeadingLevel }, (_, index) => index + 1).map((level, i) => (
-          <ToolbarButton
-            key={level}
-            onClick={() => editor.chain().focus().toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()}
-            isActive={editor.isActive('heading', { level })}
-            title={t(`Heading ${level}`)}
-            className={`${i === 0 ? 'rounded-r-none' : i === maxVisibleHeadingLevel - 1 ? 'rounded-l-none' : 'rounded-l-none rounded-r-none'}`}
-          >
-            {renderHeadingIcon(level)}
-          </ToolbarButton>
-        ))}
-      </div>
-      <ToolbarButton
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
-        isActive={editor.isActive('bulletList')}
-        title={t('Bullet List')}
-      >
-        <List size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-      <ToolbarButton
-        onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        isActive={editor.isActive('orderedList')}
-        title={t('Ordered List')}
-      >
-        <ListOrdered size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-      {orderedListState && (
-        <div className="flex rounded-lg border" style={{ borderColor: 'var(--glimmer-border)', backgroundColor: 'var(--glimmer-surface-card)' }}>
-          <ToolbarButton
-            onClick={() => {
-              if (!orderedListState.continuationStart) return;
-              setOrderedListStart(editor, orderedListState.continuationStart);
-            }}
-            disabled={!orderedListState.continuationStart}
-            title={`${t('Continue ordered list')}${orderedListState.continuationStart ? ` (${orderedListState.continuationStart})` : ''}`}
-            className="rounded-r-none"
-          >
-            <ListEnd size={18} strokeWidth={1.75} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => setOrderedListStart(editor, 1)}
-            disabled={orderedListState.start === 1}
-            title={t('Restart ordered list')}
-            className="rounded-l-none border-l border-slate-200/70"
-          >
-            <ListRestart size={18} strokeWidth={1.75} />
-          </ToolbarButton>
+          <div className="editor-toolbar-group">
+            {Array.from({ length: maxVisibleHeadingLevel }, (_, index) => index + 1).map((level) => (
+              <ToolbarButton
+                key={level}
+                onClick={() => editor.chain().focus().toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()}
+                isActive={editor.isActive('heading', { level })}
+                title={t(`Heading ${level}`)}
+              >
+                {renderHeadingIcon(level)}
+              </ToolbarButton>
+            ))}
+          </div>
+
+          <div className="editor-toolbar-group">
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleBulletList().run()}
+              isActive={editor.isActive('bulletList')}
+              title={t('Bullet List')}
+            >
+              <List size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleOrderedList().run()}
+              isActive={editor.isActive('orderedList')}
+              title={t('Ordered List')}
+            >
+              <ListOrdered size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            {orderedListState && (
+              <>
+                <ToolbarButton
+                  onClick={() => {
+                    if (!orderedListState.continuationStart) return;
+                    setOrderedListStart(editor, orderedListState.continuationStart);
+                  }}
+                  disabled={!orderedListState.continuationStart}
+                  title={`${t('Continue ordered list')}${orderedListState.continuationStart ? ` (${orderedListState.continuationStart})` : ''}`}
+                >
+                  <ListEnd size={16} strokeWidth={1.75} />
+                </ToolbarButton>
+                <ToolbarButton
+                  onClick={() => setOrderedListStart(editor, 1)}
+                  disabled={orderedListState.start === 1}
+                  title={t('Restart ordered list')}
+                >
+                  <ListRestart size={16} strokeWidth={1.75} />
+                </ToolbarButton>
+              </>
+            )}
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleTaskList().run()}
+              isActive={editor.isActive('taskList')}
+              title={t('Task List')}
+            >
+              <CheckSquare size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => indentEditorSelection(editor)} title={t('Indent')}>
+              <Indent size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => outdentEditorSelection(editor)} title={t('Outdent')}>
+              <Outdent size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+          </div>
+
+          <div className="editor-toolbar-group">
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+              isActive={editor.isActive('blockquote')}
+              title={t('Quote')}
+            >
+              <Quote size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            <ToolbarButton onClick={addImage} title={t('Add Image')}>
+              <ImageIcon size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().setHorizontalRule().run()} title={t('Horizontal Rule')}>
+              <Minus size={16} strokeWidth={1.75} />
+            </ToolbarButton>
+          </div>
         </div>
-      )}
-      <ToolbarButton
-        onClick={() => editor.chain().focus().toggleTaskList().run()}
-        isActive={editor.isActive('taskList')}
-        title={t('Task List')}
-      >
-        <CheckSquare size={18} strokeWidth={1.75} />
-      </ToolbarButton>
 
-      <ToolbarButton
-        onClick={() => indentEditorSelection(editor)}
-        title={t('Indent')}
-      >
-        <Indent size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-
-      <ToolbarButton
-        onClick={() => outdentEditorSelection(editor)}
-        title={t('Outdent')}
-      >
-        <Outdent size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-
-      <ToolbarButton
-        onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        isActive={editor.isActive('blockquote')}
-        title={t('Quote')}
-      >
-        <Quote size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-
-      <ToolbarButton onClick={addImage} title={t('Add Image')}>
-        <ImageIcon size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-      <ToolbarButton
-        onClick={() => editor.chain().focus().setHorizontalRule().run()}
-        title={t('Horizontal Rule')}
-      >
-        <Minus size={18} strokeWidth={1.75} />
-      </ToolbarButton>
-
+        <span className="editor-toolbar-meta">
+          {wordCount} {t('words')} · {t('Edited at {time}', { time: formatEditedStamp(editedAt) })}
+        </span>
       </div>
-    </>
+    </div>
   );
 };

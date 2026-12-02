@@ -150,6 +150,10 @@ interface EditorProps {
   content: string;
   onChange: (content: string) => void;
   editable?: boolean;
+  /** 工具条右侧显示的字数 */
+  wordCount?: number;
+  /** 工具条右侧显示的编辑时间 */
+  editedAt?: number;
   highlightRange?: { from: number; to: number };
   /**
    * 手机上传 true：编辑器不自带滚动框，正文直接撑开，交给外层页面一起滚。
@@ -162,6 +166,8 @@ export const Editor: React.FC<EditorProps> = ({
   content,
   onChange,
   editable = true,
+  wordCount = 0,
+  editedAt = Date.now(),
   highlightRange,
   scrollWithPage = false,
 }) => {
@@ -331,8 +337,11 @@ export const Editor: React.FC<EditorProps> = ({
       onChange(editor.getHTML());
     },
     editorProps: {
+      // 工具条吸顶约 36px：光标滚进视野时上方多留出这段，不被工具条挡住。
+      scrollThreshold: { top: 56, right: 0, bottom: 24, left: 0 },
+      scrollMargin: { top: 56, right: 0, bottom: 24, left: 0 },
       attributes: {
-        class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-xl focus:outline-none max-w-none',
+        class: 'glimmer-content-column prose prose-sm sm:prose lg:prose-lg xl:prose-xl focus:outline-none max-w-none',
       },
       handlePaste: (_view, event) => {
         const imageFiles = getClipboardImageFiles(event.clipboardData);
@@ -446,20 +455,13 @@ export const Editor: React.FC<EditorProps> = ({
   }
 
   return (
-    <div className={scrollWithPage ? 'flex min-h-full flex-col' : 'flex flex-col h-full'} style={{ backgroundColor: 'var(--glimmer-editor-bg)' }} ref={editorContentRef}>
-      {editable && (
-        <EditorToolbar editor={editor} />
-      )}
+    <div className={scrollWithPage ? 'flex min-h-full flex-col' : 'flex flex-col h-full'} ref={editorContentRef}>
       {editable && <TextBubbleMenu editor={editor} />}
-      <div className={scrollWithPage ? 'flex flex-1' : 'flex-1 overflow-hidden flex'}>
-        <div className={scrollWithPage ? 'flex-1' : 'flex-1 overflow-y-auto'} style={{ 
-          WebkitUserSelect: 'text',
-          userSelect: 'text',
-          touchAction: 'pan-x pan-y',
-          pointerEvents: 'auto'
-        }}>
-          <EditorContent editor={editor} className="h-full" />
-        </div>
+      {/* 工具条放在滚动容器里面吸顶：往下写的时候它停在编辑区顶部，正文从它下面滑过去。
+          标题和横栏在同一个滚动容器里、比它靠前，所以会跟着正文一起滚走。 */}
+      <div className={scrollWithPage ? 'flex-1' : 'flex-1 overflow-y-auto'}>
+        {editable && <EditorToolbar editor={editor} wordCount={wordCount} editedAt={editedAt} />}
+        <EditorContent editor={editor} className="min-h-full" />
       </div>
     </div>
   );

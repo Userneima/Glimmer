@@ -10,7 +10,7 @@ type CarryoverUndoStripProps = {
 
 // 挪完之后留在原处的那条横条。原日记里的事项已经删掉了，点错要能一键还原。
 export const CarryoverUndoStrip: React.FC<CarryoverUndoStripProps> = ({ count, onUndo, onClose }) => (
-  <div className="border-b px-4 py-2" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-header)' }}>
+  <div className="glimmer-content-column py-2">
     <div className="flex items-center justify-between gap-3 text-sm">
       <p className="text-primary-600">{t('Carried tasks into this diary', { count })}</p>
       <div className="flex flex-shrink-0 items-center gap-1.5">

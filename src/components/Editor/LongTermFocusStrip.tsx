@@ -1,21 +1,35 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Target } from 'lucide-react';
 import { t } from '../../i18n';
 import { parseLongTermFocus, shortName } from '../../utils/longTermFocus';
+import { toDateInputValue } from '../../utils/date';
+import { shouldExpandFocusStrip } from '../../utils/focusStripVisibility';
 
 // 每篇日记上方的「长期在做」。内容只从「长期任务」文档里读，这里不能编辑：
 // 改就点过去在文档里改，免得同一份清单在两处各有一份。
-const COLLAPSED_KEY = 'glimmer-longterm-strip-collapsed';
-// 默认只露前五件：十件一起展开会把正文挤下去，剩下的点「展开全部」再看。
+// 手动收起的状态一直有效；除此之外，每天第一次打开时展开一次，之后收成一行。
+const MANUAL_COLLAPSED_KEY = 'glimmer-longterm-strip-collapsed';
+const SHOWN_DATE_KEY = 'glimmer-longterm-strip-shown-date';
+// 展开时只露前五件：十件一起展开会把正文挤下去，剩下的点「展开全部」再看。
 const VISIBLE_COUNT = 5;
 
-const readCollapsed = () => {
+const readManualCollapsed = () => {
   try {
-    return localStorage.getItem(COLLAPSED_KEY) === '1';
+    return localStorage.getItem(MANUAL_COLLAPSED_KEY) === '1';
   } catch {
     return false;
   }
 };
+
+const readShownDate = () => {
+  try {
+    return localStorage.getItem(SHOWN_DATE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+const todayKey = () => toDateInputValue(Date.now());
 
 type LongTermFocusStripProps = {
   sourceHtml: string;
@@ -24,7 +38,11 @@ type LongTermFocusStripProps = {
 
 export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHtml, onOpenSource }) => {
   const items = useMemo(() => parseLongTermFocus(sourceHtml), [sourceHtml]);
-  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [collapsed, setCollapsed] = useState(() => !shouldExpandFocusStrip({
+    today: todayKey(),
+    lastShownDate: readShownDate(),
+    manuallyCollapsed: readManualCollapsed(),
+  }));
   // 只露前五件，剩下的点「展开全部」。不记忆：每次打开先看到短的那版。
   const [expanded, setExpanded] = useState(false);
   // 下一步默认收成一行，点哪行展开哪行。不记忆：下次打开还是先看一行。
@@ -47,13 +65,22 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
     return (shortNameCounts.get(short) ?? 0) > 1 ? name : short;
   };
 
+  // 记下今天已经展示过，同一天后面再打开的日记就默认收起了。
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOWN_DATE_KEY, todayKey());
+    } catch {
+      // 记不住只是下次打开还会展开
+    }
+  }, []);
+
   const toggle = () => {
     setCollapsed((value) => {
       const next = !value;
       try {
-        localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0');
+        localStorage.setItem(MANUAL_COLLAPSED_KEY, next ? '1' : '0');
       } catch {
-        // 记不住只是下次打开还是展开
+        // 记不住只是下次打开还按默认来
       }
       return next;
     });
@@ -72,23 +99,29 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
   if (items.length === 0) return null;
 
   return (
-    <div className="border-b px-4 py-2" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-header)' }}>
+    <div className="glimmer-content-column py-1.5">
       <div className="text-sm">
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={toggle}
-            className="flex items-center gap-1.5 text-xs font-medium text-primary-500 transition-colors hover:text-primary-900"
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-primary-500 transition-colors hover:text-primary-900"
             aria-expanded={!collapsed}
+            title={collapsed ? items.map((item) => displayName(item.name)).join(' · ') : undefined}
           >
-            {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-            <Target size={13} strokeWidth={1.75} />
-            {t('Long-term focus', { count: items.length })}
+            {collapsed ? <ChevronRight size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
+            <Target size={13} strokeWidth={1.75} className="shrink-0" />
+            <span className="shrink-0">{collapsed ? t('Long-term focus label') : t('Long-term focus', { count: items.length })}</span>
+            {collapsed && (
+              <span className="min-w-0 truncate font-normal text-primary-400">
+                {items.map((item) => displayName(item.name)).join(' · ')}
+              </span>
+            )}
           </button>
           <button
             type="button"
             onClick={onOpenSource}
-            className="text-xs font-medium text-primary-400 transition-colors hover:text-accent-600"
+            className="shrink-0 text-xs font-medium text-primary-400 transition-colors hover:text-accent-600"
           >
             {t('Edit long-term focus')}
           </button>

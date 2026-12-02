@@ -96,7 +96,7 @@ export const DayCalendarStrip: React.FC<DayCalendarStripProps> = ({ diary }) => 
   if (skip || !day || day.status === 'unsupported' || day.status === 'not-determined') return null;
 
   const wrapper = (children: React.ReactNode) => (
-    <div className="border-b px-4 py-2" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-header)' }}>
+    <div className="glimmer-content-column py-2">
       <div className="text-sm">{children}</div>
     </div>
   );

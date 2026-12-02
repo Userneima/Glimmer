@@ -159,7 +159,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
   }, [folders, latestFolderId, currentDiary?.folderId]);
 
   // 移动端相关状态
-  const [isMobile, setIsMobile] = useState(false);
+  // 首屏就按真实窗口宽度判断：先按桌面渲染再切手机，会让「长期在做」横栏
+  // 挂载两次，第一次把「今天已经显示过」写掉，手机上当天第一次打开就变成收起。
+  const [isMobile, setIsMobile] = useState(() => (
+    typeof window !== 'undefined' && window.innerWidth < 768
+  ));
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [currentView, setCurrentView] = useState<'editor' | 'diaryList'>('editor');
 
@@ -528,52 +532,55 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
           <div className="glimmer-panel flex-1 flex min-w-0 border-l">
             <div className="flex min-w-0 flex-1 flex-col">
             {currentDiary ? (
-              <>
+              <div
+                key={currentDiary.id}
+                className="editor-page-scroll min-h-0 flex-1 overflow-y-auto"
+                data-editor-scroll
+              >
                 <DiaryHeader
                   diary={currentDiary}
-                  wordCount={wordCount}
                   onTitleChange={handleTitleChange}
                   onExport={() => openExportModal('current')}
                   onFinishTemplate={handleFinishTemplateDiary}
                   onResetTemplate={handleResetTemplateDiary}
                 />
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  {longTermDiary && !isSystemDiary(currentDiary) ? (
-                    <LongTermFocusStrip
-                      sourceHtml={longTermDiary.content}
-                      onOpenSource={handleOpenLongTermDiary}
-                    />
-                  ) : null}
-                  <DayCalendarStrip diary={currentDiary} />
-                  {lastCarryover && lastCarryover.targetId === currentDiary.id ? (
-                    <CarryoverUndoStrip
-                      count={lastCarryover.tasks.length}
-                      onUndo={handleUndoTaskCarryover}
-                      onClose={() => setLastCarryover(null)}
-                    />
-                  ) : null}
-                  {taskCarryoverSuggestion ? (
-                    <TaskCarryoverPrompt
-                      suggestion={taskCarryoverSuggestion}
-                      targetDate={diaryDay(currentDiary).getTime()}
-                      onAccept={handleAcceptTaskCarryover}
-                      onDismiss={handleDismissTaskCarryover}
-                      onOpenSource={handleOpenTaskCarryoverSource}
-                    />
-                  ) : null}
-                  <div className="min-h-0 flex-1">
-                    {/* key 换日记就重建编辑器：撤销栈属于某一篇日记，不能跨篇共享，
-                        否则 Ctrl+Z 会把上一篇的正文搬进来。 */}
-                    <Editor
-                      key={currentDiary.isTemplateDiary ? `${currentDiary.id}:${templateEditorVersion}` : currentDiary.id}
-                      content={diaryContent}
-                      onChange={handleContentChange}
-                      editable={true}
-                      highlightRange={highlightRange}
-                    />
-                  </div>
-                </div>
-              </>
+                {longTermDiary && !isSystemDiary(currentDiary) ? (
+                  <LongTermFocusStrip
+                    key={currentDiary.id}
+                    sourceHtml={longTermDiary.content}
+                    onOpenSource={handleOpenLongTermDiary}
+                  />
+                ) : null}
+                <DayCalendarStrip diary={currentDiary} />
+                {lastCarryover && lastCarryover.targetId === currentDiary.id ? (
+                  <CarryoverUndoStrip
+                    count={lastCarryover.tasks.length}
+                    onUndo={handleUndoTaskCarryover}
+                    onClose={() => setLastCarryover(null)}
+                  />
+                ) : null}
+                {taskCarryoverSuggestion ? (
+                  <TaskCarryoverPrompt
+                    suggestion={taskCarryoverSuggestion}
+                    targetDate={diaryDay(currentDiary).getTime()}
+                    onAccept={handleAcceptTaskCarryover}
+                    onDismiss={handleDismissTaskCarryover}
+                    onOpenSource={handleOpenTaskCarryoverSource}
+                  />
+                ) : null}
+                {/* key 换日记就重建编辑器：撤销栈属于某一篇日记，不能跨篇共享，
+                    否则 Ctrl+Z 会把上一篇的正文搬进来。 */}
+                <Editor
+                  key={currentDiary.isTemplateDiary ? `${currentDiary.id}:${templateEditorVersion}` : currentDiary.id}
+                  content={diaryContent}
+                  onChange={handleContentChange}
+                  editable={true}
+                  wordCount={wordCount}
+                  editedAt={currentDiary.updatedAt}
+                  highlightRange={highlightRange}
+                  scrollWithPage
+                />
+              </div>
             ) : (
               <div className="glimmer-empty-view flex-1 flex items-center justify-center">
                 <div className="text-center">
@@ -655,15 +662,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
             </div>
           </div>
 
-          {/* 主内容区 */}
-          <div className="flex-1 overflow-auto">
+          {/* 主内容区：和桌面版一样，标题、横栏、正文在同一个滚动容器里 */}
+          <div className="editor-page-scroll flex-1 overflow-auto" data-editor-scroll>
             {currentView === 'editor' ? (
               <div className="glimmer-panel min-h-full flex flex-col">
                 {currentDiary ? (
                   <>
                     <DiaryHeader
                       diary={currentDiary}
-                      wordCount={wordCount}
                       isMobile
                       onTitleChange={handleTitleChange}
                       onExport={() => openExportModal('current')}
@@ -675,6 +681,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                     <div className="flex flex-1 flex-col">
                       {longTermDiary && !isSystemDiary(currentDiary) ? (
                         <LongTermFocusStrip
+                          key={currentDiary.id}
                           sourceHtml={longTermDiary.content}
                           onOpenSource={handleOpenLongTermDiary}
                         />
@@ -702,6 +709,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                           content={diaryContent}
                           onChange={handleContentChange}
                           editable={true}
+                          wordCount={wordCount}
+                          editedAt={currentDiary.updatedAt}
                           scrollWithPage
                         />
                       </div>

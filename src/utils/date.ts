@@ -92,6 +92,14 @@ export const formatTime = (timestamp: number): string => {
   });
 };
 
+// 工具条右侧的编辑时间：当天写「23:30」，其他日子写「12/01」。
+// 一周里的保留时刻会让人以为是今天，所以按天换写法。
+export const formatEditedStamp = (timestamp: number, now: number = Date.now()): string => {
+  if (isSameDay(timestamp, now)) return formatTime(timestamp);
+  const date = new Date(timestamp);
+  return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
+};
+
 // 一篇日记写的是哪一天。标题开头的 20260924 优先：他有时隔天补写，
 // 这时创建时间是补写那天，不是日记说的那天。
 export const diaryDay = (diary: { title?: string; createdAt: number }): Date => {

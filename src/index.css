@@ -103,6 +103,7 @@
   --glimmer-task-dropped: #c2554d;
   --glimmer-code-bg: rgba(24, 35, 50, 0.06);
   --glimmer-empty-view-bg: linear-gradient(180deg, rgba(248, 251, 254, 0.88) 0%, rgba(234, 244, 250, 0.56) 100%);
+  --glimmer-editor-surface: #fbfdff;
   --glimmer-scrollbar: rgba(50, 66, 84, 0.22);
   --glimmer-scrollbar-hover: rgba(50, 66, 84, 0.36);
 }
@@ -137,6 +138,7 @@
   --glimmer-task-dropped: #cf6f67;
   --glimmer-code-bg: rgba(255, 255, 255, 0.08);
   --glimmer-empty-view-bg: linear-gradient(180deg, rgba(18, 27, 38, 0.92) 0%, rgba(13, 20, 29, 0.82) 100%);
+  --glimmer-editor-surface: #101720;
   --glimmer-scrollbar: rgba(190, 205, 222, 0.24);
   --glimmer-scrollbar-hover: rgba(210, 222, 236, 0.4);
 }
@@ -745,6 +747,120 @@ input, textarea, select {
 .glimmer-panel-header {
   background: var(--glimmer-surface-header);
   border-color: var(--glimmer-border);
+}
+
+/* 编辑区统一内容列：标题、横栏、工具条、正文都放进这一列，左边缘才对得齐。
+   720 宽在 16px 字号下一行约四十多个字，再宽读起来眼睛要来回跑。 */
+.glimmer-content-column {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding-inline: 24px;
+  box-sizing: border-box;
+}
+
+/* 编辑区从上到下一个底色：标题、横栏、工具条、正文都在这块上，不切成几层。 */
+.editor-page-scroll {
+  background: var(--glimmer-editor-surface);
+}
+
+/* 工具条平时透明，和正文同底；只有吸在顶上时才加底色和那条横跨整个编辑区的线。 */
+.editor-toolbar {
+  border-bottom: 1px solid transparent;
+}
+
+.editor-toolbar.is-stuck {
+  background: color-mix(in srgb, var(--glimmer-editor-surface) 90%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom-color: color-mix(in srgb, var(--glimmer-border) 80%, transparent);
+}
+
+.editor-toolbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+}
+
+.editor-toolbar-tools {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  /* 图标在 28px 按钮里居中，往左让 6px，第一个图标的左边缘才和标题、正文对齐。 */
+  margin-left: -6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.editor-toolbar-tools::-webkit-scrollbar {
+  display: none;
+}
+
+/* 组与组之间留 8px，组内按钮挨得近一点；不画竖线。 */
+.editor-toolbar-group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.editor-toolbar-button {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--aurora-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.editor-toolbar-button:hover:not(:disabled) {
+  background: var(--glimmer-surface-card-hover);
+  color: var(--aurora-primary);
+}
+
+.editor-toolbar-button[aria-pressed="true"] {
+  background: var(--glimmer-surface-active);
+  color: var(--aurora-accent);
+}
+
+.editor-toolbar-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+  background: transparent;
+}
+
+.editor-toolbar-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--aurora-secondary) 62%, transparent);
+}
+
+/* 窗口不够宽时让按钮自己横向滚动，字数信息让位。 */
+@media (max-width: 1100px) {
+  .editor-toolbar-meta {
+    display: none;
+  }
+}
+
+/* 正文也用这一列。上边留 24px，第一行字和工具条之间不挤在一起。 */
+.ProseMirror.glimmer-content-column {
+  padding-inline: 24px;
+  padding-top: 24px;
+}
+
+.ProseMirror > :first-child {
+  margin-top: 0;
 }
 
 .glimmer-field {
