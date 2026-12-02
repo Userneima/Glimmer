@@ -8,6 +8,14 @@ export const LONG_TERM_FOCUS_HEADING = '长期在做';
 
 const NEXT_PREFIX = /^下一步\s*[:：]?\s*/;
 
+// 横栏里名字只留括号前那截。括号里常写主线、班级、课表这类细节，
+// 全名会把一整行挤满还显示不全。没有括号，或括号前是空的，就用原名。
+export const shortName = (name: string): string => {
+  const cut = name.search(/[（(]/);
+  if (cut < 0) return name;
+  return name.slice(0, cut).trim() || name;
+};
+
 const ownText = (li: Element) => {
   // 只取这一项自己的文字，不带下面嵌套的子项。
   const parts: string[] = [];
@@ -35,7 +43,8 @@ const parseItem = (li: Element): LongTermFocusItem | null => {
     const inline = name.match(/^(.+?)[，,；;。\s]+下一步\s*[:：]?\s*(.+)$/);
     if (inline) {
       name = inline[1].trim();
-      next = inline[2].trim();
+      // 「名字；下一步：」冒号后面没写东西时，别把冒号本身当成下一步。
+      next = inline[2].replace(/^[:：]+/, '').trim() || null;
     }
   }
 
