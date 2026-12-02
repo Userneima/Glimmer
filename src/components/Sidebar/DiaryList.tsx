@@ -1,10 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { Plus, Search, Trash2, Calendar, CalendarPlus, Folder, Menu, FileText } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Search, Trash2, Calendar, CalendarPlus, Folder, Menu, FileText, ArrowUpDown, Check } from 'lucide-react';
 import { TEMPLATE_DIARY_ID } from '../../types';
 import type { Diary, Folder as DiaryFolder } from '../../types';
 import {
   diaryDay,
-  formatDate,
   formatRelativeTime,
   isSameDay,
   parseDateInputValue,
@@ -42,6 +41,8 @@ interface DiaryListProps {
   onSearch: (query: string) => void;
   selectedFolderId: string | null;
   folders: DiaryFolder[];
+  /** 顶部「共 Y 篇」的总数。搜索在数据层就过滤了 diaries，所以不能拿 diaries.length 当总数。 */
+  totalDiaryCount?: number;
 }
 
 export const DiaryList: React.FC<DiaryListProps> = ({
@@ -55,6 +56,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   onSearch,
   selectedFolderId,
   folders,
+  totalDiaryCount,
 }) => {
   const [sortMode, setSortMode] = useState<DiarySortMode>(() => {
     const saved = localStorage.getItem(DIARY_SORT_MODE_KEY);
@@ -71,6 +73,22 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     localStorage.setItem(DIARY_SORT_MODE_KEY, newMode);
     localStorage.setItem(DIARY_SORT_MODE_TOUCHED_KEY, 'true');
   };
+
+  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
+  const sortButtonRef = useRef<HTMLButtonElement>(null);
+  const closeSortMenu = () => {
+    setIsSortMenuOpen(false);
+    sortButtonRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!isSortMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setIsSortMenuOpen(false); sortButtonRef.current?.focus(); }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isSortMenuOpen]);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deletingDiaryId, setDeletingDiaryId] = useState<string | null>(null);
@@ -176,7 +194,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     return master ? [master, ...sortedOthers] : sortedOthers;
   }, [filteredDiaries, sortMode]);
 
-  const totalCount = diaries.length;
+  const totalCount = totalDiaryCount ?? diaries.length;
   const visibleCount = sortedDiaries.length;
 
   const openDeleteModal = (diaryId: string) => {
@@ -239,17 +257,33 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     return result;
   }, [folders]);
 
-  // 摘要按段落取字，段与段之间用「 · 」隔开。直接取整篇纯文字的话，
-  // 标题和正文会挤成一串（「流水账今日计划」），分不清哪里是哪里。
+  // 摘要按段落取字，段与段之间用「 · 」隔开。跳过正文里的 h1-h3 小标题（「流水账」「今日计划」），
+  // 直接从段落和列表取，否则每篇摘要都以同一个模板标题开头。
   const getPreviewText = (content: string): string => {
     const div = document.createElement('div');
     div.innerHTML = content;
-    const blocks = Array.from(div.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, pre'))
+    const blocks = Array.from(div.querySelectorAll('p, li, blockquote, pre'))
       .filter((node) => !node.querySelector('p, li'))
       .map((node) => (node.textContent ?? '').replace(/\s+/g, ' ').trim())
       .filter(Boolean);
     const text = blocks.length > 0 ? blocks.join(' · ') : (div.textContent ?? '').trim();
     return text.slice(0, 100) + (text.length > 100 ? '...' : '');
+  };
+
+  // 列表里未来时间（例如同步时钟偏差算出的「36分钟后」）统一显示「刚刚」，
+  // 公共的 formatRelativeTime 保持不变。
+  const formatListRelativeTime = (timestamp: number): string => {
+    const relative = formatRelativeTime(timestamp);
+    return relative.endsWith('后') || relative === '马上' ? '刚刚' : relative;
+  };
+
+  const sortModeLabels: Record<DiarySortMode, string> = {
+    'updated-desc': t('Last edited (newest first)'),
+    'updated-asc': t('Last edited (oldest first)'),
+    'created-desc': t('Created date (newest first)'),
+    'created-asc': t('Created date (oldest first)'),
+    'title-asc': t('Title A-Z'),
+    'title-desc': t('Title Z-A'),
   };
 
   return (
@@ -271,9 +305,11 @@ export const DiaryList: React.FC<DiaryListProps> = ({
           {/* 标题区域 - 居中显示 */}
           <div className="flex-1 text-center">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--aurora-primary)' }}>{t('Diaries')}</h2>
-            <p className="text-xs mt-1" style={{ color: 'var(--aurora-muted)' }}>
-              {t('Showing diaries summary').replace('{visible}', String(visibleCount)).replace('{total}', String(totalCount))}
-            </p>
+            {visibleCount !== totalCount && (
+              <p className="text-xs mt-1" style={{ color: 'var(--aurora-muted)' }}>
+                {t('Showing diaries summary').replace('{visible}', String(visibleCount)).replace('{total}', String(totalCount))}
+              </p>
+            )}
           </div>
           <div className="relative flex items-center gap-2">
             {/* 加号按钮 - 弥散光渐变强调色 */}
@@ -350,47 +386,95 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             )}
           </div>
         </div>
-        {/* 搜索框 - 毛玻璃材质 */}
-        <div className="relative">
-          <Search
-            size={18}
-            strokeWidth={1.75}
-            className="absolute left-3 top-1/2 transform -translate-y-1/2"
-            style={{ color: 'var(--aurora-muted)' }}
-          />
-          <input
-            type="text"
-            placeholder={t('Search diaries...')}
-            value={searchQuery}
-            onChange={(e) => onSearch(e.target.value)}
-            className="glimmer-field w-full pl-10 pr-4 py-2.5 rounded-xl focus:outline-none transition-colors duration-200"
-            style={{
-              color: 'var(--aurora-primary)'
-            }}
-          />
-        </div>
+        {/* 搜索框 - 毛玻璃材质。排序按钮固定 42px（与搜索框同高），不参与收缩，
+            整行宽度就是列表栏内边距以内的宽度。 */}
+        <div className="flex items-stretch gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={18}
+              strokeWidth={1.75}
+              className="absolute left-3 top-1/2 transform -translate-y-1/2"
+              style={{ color: 'var(--aurora-muted)' }}
+            />
+            <input
+              type="text"
+              placeholder={t('Search diaries...')}
+              value={searchQuery}
+              onChange={(e) => onSearch(e.target.value)}
+              className="glimmer-field w-full pl-10 pr-4 py-2.5 rounded-xl focus:outline-none transition-colors duration-200"
+              style={{
+                color: 'var(--aurora-primary)'
+              }}
+            />
+          </div>
 
-        <div className="mt-3">
-          <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--aurora-muted)' }}>{t('Sort by')}</label>
-          <select
-            value={sortMode}
-            onChange={(e) => handleSortModeChange(e.target.value as typeof sortMode)}
-            className="glimmer-field w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none transition-colors duration-200"
-            style={{
-              color: 'var(--aurora-primary)'
-            }}
-          >
-            <option value="updated-desc">{t('Last edited (newest first)')}</option>
-            <option value="updated-asc">{t('Last edited (oldest first)')}</option>
-            <option value="created-desc">{t('Created date (newest first)')}</option>
-            <option value="created-asc">{t('Created date (oldest first)')}</option>
-            <option value="title-asc">{t('Title A-Z')}</option>
-            <option value="title-desc">{t('Title Z-A')}</option>
-          </select>
+          {/* 排序：收进搜索框右侧的小图标，点开才是具体选项。
+              46px 是搜索框的现有高度（16px 字 / 24px 行高 + 上下 10px 内边距 + 1px 边框），
+              搜索框是 flex:1，按钮固定方形，整行不会超出列表栏内边距。 */}
+          <div className="relative shrink-0">
+            <button
+              ref={sortButtonRef}
+              type="button"
+              onClick={() => setIsSortMenuOpen((open) => !open)}
+              className="glimmer-field flex h-[46px] w-[46px] items-center justify-center rounded-xl transition-colors duration-200"
+              style={{ color: 'var(--aurora-muted)' }}
+              title={t('Sort by')}
+              aria-label={t('Sort by')}
+              aria-haspopup="menu"
+              aria-expanded={isSortMenuOpen}
+            >
+              <ArrowUpDown size={16} strokeWidth={1.8} />
+            </button>
+
+            {isSortMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsSortMenuOpen(false)}
+                />
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-50 mt-2 w-max max-w-[264px] rounded-xl border p-1 shadow-lg"
+                  style={{
+                    borderColor: 'var(--glimmer-border)',
+                    backgroundColor: 'var(--glimmer-surface-strong)',
+                  }}
+                >
+                  {DIARY_SORT_MODES.map((mode) => {
+                    const isActive = sortMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isActive}
+                        onClick={() => {
+                          handleSortModeChange(mode);
+                          closeSortMenu();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors duration-150"
+                        style={{ color: isActive ? 'var(--aurora-accent)' : 'var(--aurora-secondary)' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--glimmer-surface-active)'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                      >
+                        <Check
+                          size={14}
+                          strokeWidth={2}
+                          className="shrink-0"
+                          style={{ visibility: isActive ? 'visible' : 'hidden' }}
+                        />
+                        <span className="truncate whitespace-nowrap">{sortModeLabels[mode]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2">
+      <div className="flex-1 overflow-y-auto">
         {sortedDiaries.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full p-6">
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: 'var(--glimmer-surface-muted)' }}>
@@ -411,93 +495,91 @@ export const DiaryList: React.FC<DiaryListProps> = ({
         ) : (
             sortedDiaries.map(diary => {
             const isLongTermMaster = isLongTermMasterDiary(diary);
+            const isActive = currentDiaryId === diary.id;
+
+            // 长期任务系统文档固定在列表最上方，只占一行。
+            if (isLongTermMaster) {
+              return (
+                <div
+                  key={diary.id}
+                  className={`glimmer-diary-row ${isActive ? 'is-active' : ''}`}
+                  onClick={() => onSelectDiary(diary.id)}
+                >
+                  <div className="flex items-center gap-2">
+                    <FileText
+                      size={14}
+                      strokeWidth={1.8}
+                      className="shrink-0"
+                      style={{ color: 'var(--aurora-muted)' }}
+                    />
+                    <h3
+                      className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
+                      style={{ color: 'var(--aurora-primary)' }}
+                    >
+                      {t('Long-term Master')}
+                    </h3>
+                    <span className="shrink-0 text-xs" style={{ color: 'var(--aurora-muted)' }}>
+                      {t('System Document')}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             return (
-            /* 日记卡片 - 轻量材质，Hover时显示柔和阴影 */
             <div
               key={diary.id}
-              draggable={!isLongTermMaster}
-              className={`p-4 cursor-pointer transition-colors duration-200 group relative mx-1 my-1.5 rounded-xl border ${
-                currentDiaryId === diary.id && !isLongTermMaster
-                  ? 'shadow-md'
-                  : 'hover:shadow-sm'
-              } ${isLongTermMaster ? 'glimmer-system-card' : currentDiaryId === diary.id ? 'glimmer-card-active' : 'glimmer-card'}`}
-              style={{
-                borderColor: currentDiaryId === diary.id && !isLongTermMaster ? 'var(--glimmer-border-strong)' : undefined
-              }}
-              onMouseEnter={(e) => {
-                if (!isLongTermMaster && currentDiaryId !== diary.id) {
-                  e.currentTarget.style.backgroundColor = 'var(--glimmer-surface-card-hover)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isLongTermMaster && currentDiaryId !== diary.id) {
-                  e.currentTarget.style.backgroundColor = 'var(--glimmer-surface-card)';
-                }
-              }}
+              draggable
+              className={`glimmer-diary-row group ${isActive ? 'is-active' : ''}`}
               onClick={() => onSelectDiary(diary.id)}
               onDragStart={(e) => {
-                if (isLongTermMaster) {
-                  e.preventDefault();
-                  return;
-                }
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('application/x-diary-id', diary.id);
               }}
             >
               <div className="flex flex-col">
-                <div className="flex items-center justify-between mb-1.5">
-                  <h3 className="font-semibold truncate tracking-tight flex-1" style={{ color: 'var(--aurora-primary)' }}>
-                    {isLongTermMaster ? t('Long-term Master') : (diary.title || t('Untitled'))}
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <h3
+                    className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
+                    style={{ color: 'var(--aurora-primary)' }}
+                  >
+                    {diary.title || t('Untitled')}
                   </h3>
-                  {isLongTermMaster && (
-                    <div className="glimmer-system-badge ml-2 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium">
-                      <FileText size={13} strokeWidth={1.9} />
-                      {t('System Document')}
-                    </div>
-                  )}
-                  {!isLongTermMaster && (
-                  <div className="flex items-center gap-1 ml-2">
+                  <div className="diary-row-actions flex shrink-0 items-center gap-0.5">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         openMoveModal(diary);
                       }}
-                      className="p-1.5 rounded-lg transition-all duration-200 active:scale-95"
-                      style={{ color: 'var(--aurora-accent)' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--glimmer-surface-active)'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                      className="diary-row-action rounded-lg p-1.5 transition-colors duration-150 active:scale-95"
                       title={t('Move to Folder')}
+                      aria-label={t('Move to Folder')}
                     >
-                      <Folder size={16} strokeWidth={1.75} />
+                      <Folder size={15} strokeWidth={1.75} />
                     </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         openDeleteModal(diary.id);
                       }}
-                      className="p-1.5 hover:bg-red-100/50 text-red-500 rounded-lg transition-all duration-200 active:scale-95"
+                      className="diary-row-action diary-row-action-danger rounded-lg p-1.5 transition-colors duration-150 active:scale-95"
                       title={t('Delete')}
+                      aria-label={t('Delete')}
                     >
-                      <Trash2 size={16} strokeWidth={1.75} />
+                      <Trash2 size={15} strokeWidth={1.75} />
                     </button>
                   </div>
-                  )}
                 </div>
-                <p className="text-sm line-clamp-2 mb-2 leading-relaxed" style={{ color: 'var(--aurora-secondary)' }}>
+                <p
+                  className="mb-1.5 line-clamp-2 text-[13px] leading-relaxed"
+                  style={{ color: 'var(--aurora-secondary)' }}
+                >
                   {getPreviewText(diary.content) || t('No content')}
                 </p>
-                <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--aurora-muted)' }}>
+                <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--aurora-muted)' }}>
                   <span className="font-medium">{getDiaryWordCount(diary.content)} {t('words')}</span>
-                  <span>•</span>
-                  {isLongTermMaster ? (
-                    <span>{t('Long-term task')}</span>
-                  ) : (
-                    <>
-                      <span>{formatRelativeTime(diary.updatedAt)}</span>
-                      <span>•</span>
-                      <span>{formatDate(diary.createdAt)}</span>
-                    </>
-                  )}
+                  <span>·</span>
+                  <span>{formatListRelativeTime(diary.updatedAt)}</span>
                 </div>
               </div>
             </div>

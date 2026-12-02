@@ -352,6 +352,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
     () => diaries.filter((diary) => !diary.isTemplateDiary),
     [diaries]
   );
+  // 列表头「共 Y 篇」用全部日记数；搜索后 diaries 已被过滤，不能拿它当总数。
+  const totalDiaryCount = useMemo(
+    () => allDiaries.filter((diary) => !diary.isTemplateDiary).length,
+    [allDiaries]
+  );
 
   const diaryContent = currentDiary?.content ?? '';
   const wordCount = getDiaryWordCount(diaryContent);
@@ -499,6 +504,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                 onSearch={searchDiaries}
                 selectedFolderId={selectedFolderId}
                 folders={folders}
+                totalDiaryCount={totalDiaryCount}
               />
             </div>
           )}
@@ -750,6 +756,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                     onSearch={searchDiaries}
                     selectedFolderId={selectedFolderId}
                     folders={folders}
+                    totalDiaryCount={totalDiaryCount}
                   />
                 </div>
               </div>

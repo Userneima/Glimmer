@@ -792,6 +792,56 @@ input, textarea, select {
   color: var(--aurora-secondary);
 }
 
+/* 日记列表：扁平行，靠分隔线和选中底色区分，不再用独立卡片 */
+.glimmer-diary-row {
+  position: relative;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--glimmer-border);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.glimmer-diary-row:hover {
+  background: color-mix(in srgb, var(--aurora-accent) 6%, transparent);
+}
+
+.glimmer-diary-row.is-active {
+  background: var(--glimmer-surface-active);
+  box-shadow: inset 3px 0 0 var(--aurora-accent);
+}
+
+.glimmer-diary-row .diary-row-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.glimmer-diary-row:hover .diary-row-actions,
+.glimmer-diary-row:focus-within .diary-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 触屏没有悬停：图标常显，否则删除和移动在手机、平板上没有入口。 */
+@media (hover: none) {
+  .glimmer-diary-row .diary-row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.glimmer-diary-row .diary-row-action {
+  color: var(--aurora-muted);
+}
+
+.glimmer-diary-row .diary-row-action:hover {
+  background: var(--glimmer-surface-active);
+}
+
+.glimmer-diary-row .diary-row-action-danger:hover {
+  color: var(--glimmer-task-dropped);
+}
+
 .glimmer-info-strip {
   background: color-mix(in srgb, var(--aurora-accent) 12%, var(--glimmer-surface-card));
   border: 1px solid color-mix(in srgb, var(--aurora-accent) 18%, var(--glimmer-border));
