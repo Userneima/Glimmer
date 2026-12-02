@@ -749,14 +749,17 @@ input, textarea, select {
   border-color: var(--glimmer-border);
 }
 
-/* 编辑区统一内容列：标题、横栏、工具条、正文都放进这一列，左边缘才对得齐。
-   720 宽在 16px 字号下一行约四十多个字，再宽读起来眼睛要来回跑。 */
+/* 编辑区各段（标题、横栏、工具条、正文）左边缘统一在编辑区左内边距 24px 处，
+   贴着日记列表排，不居中：居中会在左边空出一大块（2026-12-03 他指出）。 */
 .glimmer-content-column {
   width: 100%;
-  max-width: 720px;
-  margin-inline: auto;
   padding-inline: 24px;
   box-sizing: border-box;
+}
+
+/* 标题和各条横栏各自是一段，段与段之间一条横跨编辑区的分隔线。 */
+.editor-page-scroll .glimmer-content-column:not(.ProseMirror):not(.editor-toolbar-inner) {
+  border-bottom: 1px solid var(--glimmer-border);
 }
 
 /* 编辑区从上到下一个底色：标题、横栏、工具条、正文都在这块上，不切成几层。 */
@@ -764,9 +767,9 @@ input, textarea, select {
   background: var(--glimmer-editor-surface);
 }
 
-/* 工具条平时透明，和正文同底；只有吸在顶上时才加底色和那条横跨整个编辑区的线。 */
+/* 工具条下方常显一条横跨编辑区的线，和上面几段的分隔线一致；吸顶时再加底色。 */
 .editor-toolbar {
-  border-bottom: 1px solid transparent;
+  border-bottom: 1px solid var(--glimmer-border);
 }
 
 .editor-toolbar.is-stuck {
@@ -853,8 +856,10 @@ input, textarea, select {
   }
 }
 
-/* 正文也用这一列。上边留 24px，第一行字和工具条之间不挤在一起。 */
+/* 正文左边和上面各段对齐；限制行宽（一行约四十多个字），太长读起来眼睛要来回跑。
+   上边留 24px，第一行字和工具条之间不挤在一起。 */
 .ProseMirror.glimmer-content-column {
+  max-width: 768px;
   padding-inline: 24px;
   padding-top: 24px;
 }

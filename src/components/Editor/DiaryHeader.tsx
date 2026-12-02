@@ -30,7 +30,7 @@ export const DiaryHeader: React.FC<DiaryHeaderProps> = ({
 
   return (
     <div>
-      <div className={`glimmer-content-column ${isMobile ? 'pt-3 pb-1' : 'pt-4 pb-1'}`}>
+      <div className={`glimmer-content-column ${isMobile ? 'pt-3 pb-3' : 'pt-4 pb-3'}`}>
         {diary.isTemplateDiary && (
           <div className="glimmer-info-strip mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">{t('Editing the new diary template. Changes save automatically and apply to the next new diary.')}</span>
