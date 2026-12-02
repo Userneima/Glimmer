@@ -18,6 +18,10 @@ const DATA_KEY_PREFIXES = [
   'ai_settings',
   'sync_queue',
   'sync_history',
+  // 界面自己的小设置：主题模式、正文字号。旧的明暗键一并迁进来，读到时按手动模式处理。
+  'glimmer-theme-mode',
+  'glimmer-theme-override',
+  'glimmer-editor-font-size',
 ];
 
 const BACKUP_KEY_PREFIX = 'diaries_backups';

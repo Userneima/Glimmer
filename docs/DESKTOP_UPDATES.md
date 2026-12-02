@@ -8,6 +8,7 @@
 - 重启插件：`tauri-plugin-process`
 - App 内更新提示：`DesktopUpdateNotice`
 - 更新检查地址：`https://github.com/Userneima/Glimmer/releases/latest/download/latest.json`
+- 设置 → 关于：显示当前版本，桌面版可以手动检查更新；自动检查和手动检查共用 `src/utils/desktopUpdate.ts`
 - 本机签名私钥：`~/.tauri/glimmer-updater.key`
 - 项目内只保存公钥，私钥不能提交
 

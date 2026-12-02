@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Cloud, CheckCircle, AlertCircle, Loader2, RefreshCw, User, Clock } from 'lucide-react';
 import { t } from '../../i18n';
 import { useSyncStatus } from '../../context/SyncStatusContext';
-import { getLastSyncSuccessAt, subscribeLastSync } from '../../utils/lastSync';
+import { useLastSyncSuccessAt } from '../../hooks/useLastSyncSuccessAt';
 
 interface CloudSyncStatusProps {
   userEmail?: string | null;
@@ -19,10 +19,8 @@ export const CloudSyncStatus: React.FC<CloudSyncStatusProps> = ({
 }) => {
   const { status, pendingCount, lastError } = useSyncStatus();
   const [isExpanded, setIsExpanded] = useState(false);
-  const [lastSyncAt, setLastSyncAt] = useState<number | null>(() => getLastSyncSuccessAt());
+  const lastSyncAt = useLastSyncSuccessAt();
   const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => subscribeLastSync(() => setLastSyncAt(getLastSyncSuccessAt())), []);
 
   // Close panel when clicking outside
   useEffect(() => {

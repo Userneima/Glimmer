@@ -26,6 +26,7 @@
 - 本地存储：`src/utils/storage.ts`
 - 云同步：`src/utils/cloud.ts`、`src/utils/syncManager.ts`、`src/utils/syncQueue.ts`
 - 导入导出：`src/components/UI/ImportModal.tsx`、`src/components/UI/ExportModal.tsx`、`src/utils/export.ts`
+- 设置：`src/components/UI/SettingsModal.tsx` 做导航和常规页签，数据安全复用 `DataSafetyPanel.tsx`，外观/账号/关于分别在 `SettingsAppearancePanel.tsx`、`SettingsAccountPanel.tsx`、`SettingsAboutPanel.tsx`；主题和正文字号在 `src/hooks/useAutoTimeTheme.ts`、`src/hooks/useEditorFontSize.ts`，小设置存取在 `src/utils/uiSetting.ts`；桌面更新检查在 `src/utils/desktopUpdate.ts`
 - 桌面/Tauri：`src-tauri/src/main.rs`；本地开发更新见 `src-tauri/src/update_server.rs` 和 `scripts/local-update.mjs`，说明在 `docs/DESKTOP_UPDATES.md`
 
 ## 高上下文文件

@@ -282,6 +282,8 @@ input, textarea, select {
   outline: none;
   min-height: 200px;
   padding: 1.5rem;
+  /* 设置里的「正文字号」，默认 16px 与原来一致 */
+  font-size: var(--editor-font-size, 16px);
   font-feature-settings: 'kern' 1;
   letter-spacing: -0.016em;
   /* Enable better text selection on mobile */
@@ -308,16 +310,26 @@ input, textarea, select {
 
 /* Mobile optimizations */
 @media (max-width: 768px) {
-  .ProseMirror {
-    /* Prevent zoom on focus */
-    font-size: 16px;
-  }
-  
   /* Enable long-press text selection */
   .ProseMirror * {
     -webkit-user-select: text;
     user-select: text;
     -webkit-touch-callout: default;
+  }
+}
+
+.editor-font-preview {
+  font-size: var(--preview-font-size, 16px);
+}
+
+/* 触摸设备上正文字号和设置里的预览都最小 16px，避免输入时自动放大；鼠标操作的窄窗口不受影响。 */
+@media (pointer: coarse) {
+  .ProseMirror {
+    font-size: max(16px, var(--editor-font-size, 16px));
+  }
+
+  .editor-font-preview {
+    font-size: max(16px, var(--preview-font-size, 16px));
   }
 }
 

@@ -5,7 +5,7 @@
 ## 接手入口
 
 - `ExportModal.tsx` / `ImportModal.tsx` 处理导入导出流程。
-- `SettingsModal.tsx` 处理设置入口和账号/AI/模板相关配置。
+- `SettingsModal.tsx` 只做设置导航和常规页签，数据安全复用 `DataSafetyPanel.tsx`，外观/账号/关于在各 `Settings*Panel.tsx` 里；公共的标题说明块在 `SettingsSection.tsx`。
 - `CloudSyncStatus.tsx` 只展示同步状态与账号切换入口。
 - `DesktopUpdateNotice.tsx` 只服务桌面更新提示，不应影响 Web 主流程。
 

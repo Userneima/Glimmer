@@ -1,24 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DownloadCloud, RotateCcw, X } from 'lucide-react';
+import type { Update } from '@tauri-apps/plugin-updater';
 import { t } from '../../i18n';
-import { flushDesktopStore } from '../../utils/desktopStore';
-
-type TauriUpdate = {
-  version: string;
-  date?: string;
-  body?: string;
-  downloadAndInstall: (onProgress?: (event: UpdateDownloadEvent) => void) => Promise<void>;
-};
-
-type UpdateDownloadEvent =
-  | { event: 'Started'; data: { contentLength?: number } }
-  | { event: 'Progress'; data: { chunkLength: number } }
-  | { event: 'Finished'; data?: undefined };
+import { flushDesktopStore, isTauriRuntime } from '../../utils/desktopStore';
+import { checkForDesktopUpdate, subscribeDesktopUpdate, type UpdateOffer } from '../../utils/desktopUpdate';
 
 type UpdateState = 'checking' | 'available' | 'installing' | 'installed' | 'error';
-
-const isTauriDesktop = () =>
-  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const formatProgress = (downloaded: number, total: number | null) => {
   if (!total || total <= 0) return '';
@@ -26,7 +13,7 @@ const formatProgress = (downloaded: number, total: number | null) => {
 };
 
 export const DesktopUpdateNotice: React.FC = () => {
-  const updateRef = useRef<TauriUpdate | null>(null);
+  const updateRef = useRef<Update | null>(null);
   const [state, setState] = useState<UpdateState>('checking');
   const [isVisible, setIsVisible] = useState(false);
   const [version, setVersion] = useState('');
@@ -34,24 +21,45 @@ export const DesktopUpdateNotice: React.FC = () => {
   const [downloaded, setDownloaded] = useState(0);
   const [total, setTotal] = useState<number | null>(null);
 
+  const showOffer = useCallback((offer: UpdateOffer) => {
+    const current = updateRef.current;
+    if (current) {
+      // 同一个版本已经有卡片时别再存第二份；如果上次装失败了，要回到可重试的状态。
+      if (current.version === offer.version) {
+        void offer.update.close().catch(() => {});
+        // 正在下载/安装时不要把状态拉回可点，免得重复装。
+        setState((prev) => (prev === 'installing' || prev === 'installed' ? prev : 'available'));
+        setIsVisible(true);
+        return;
+      }
+      void current.close().catch(() => {});
+    }
+
+    updateRef.current = offer.update;
+    setVersion(offer.version);
+    setNotes(offer.notes);
+    setState('available');
+    setIsVisible(true);
+  }, []);
+
+  // 设置里点「检查更新」发现的新版本也走这里，卡片只在这一处渲染。
   useEffect(() => {
-    if (!import.meta.env.PROD || !isTauriDesktop()) return;
+    if (!isTauriRuntime()) return;
+    return subscribeDesktopUpdate(showOffer);
+  }, [showOffer]);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD || !isTauriRuntime()) return;
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void (async () => {
-        try {
-          const { check } = await import('@tauri-apps/plugin-updater');
-          const update = (await check()) as TauriUpdate | null;
-          if (cancelled || !update) return;
-
-          updateRef.current = update;
-          setVersion(update.version);
-          setNotes(update.body ?? '');
-          setState('available');
-          setIsVisible(true);
-        } catch (err) {
-          console.info('[desktop-updater] Update check skipped or failed:', err);
+        const result = await checkForDesktopUpdate();
+        if (cancelled) return;
+        if (result.status === 'available') {
+          showOffer(result.offer);
+        } else if (result.status === 'error') {
+          console.info('[desktop-updater] Update check skipped or failed:', result.message);
         }
       })();
     }, 2500);
@@ -60,7 +68,7 @@ export const DesktopUpdateNotice: React.FC = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [showOffer]);
 
   const handleInstall = async () => {
     const update = updateRef.current;

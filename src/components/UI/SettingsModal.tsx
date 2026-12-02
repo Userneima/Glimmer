@@ -1,9 +1,13 @@
 import React from 'react';
-import { Download, FileText, LogIn, LogOut, RefreshCw, Settings2, ShieldCheck, Upload, UserRound } from 'lucide-react';
-import { useAuth } from '../../context/useAuth';
+import { Download, FileText, Info, Palette, Settings2, ShieldCheck, Upload, UserRound } from 'lucide-react';
 import { t } from '../../i18n';
-import { DataSafetyPanel } from './DataSafetyPanel';
+import type { AppearanceSettings } from '../../types/settings';
 import { Modal } from './Modal';
+import { DataSafetyPanel } from './DataSafetyPanel';
+import { SettingsAboutPanel } from './SettingsAboutPanel';
+import { SettingsAccountPanel } from './SettingsAccountPanel';
+import { SettingsAppearancePanel } from './SettingsAppearancePanel';
+import { SettingsSection } from './SettingsSection';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -13,9 +17,10 @@ interface SettingsModalProps {
   onRetrySync: () => void;
   onLogout: () => void;
   onOpenTemplate: () => void;
+  appearance: AppearanceSettings;
 }
 
-type SettingsTab = 'general' | 'data' | 'account';
+type SettingsTab = 'appearance' | 'general' | 'data' | 'account' | 'about';
 
 type SettingsNavItem = {
   id: SettingsTab;
@@ -26,9 +31,15 @@ type SettingsNavItem = {
 
 const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   {
+    id: 'appearance',
+    label: '外观',
+    description: '主题与字号',
+    icon: Palette,
+  },
+  {
     id: 'general',
     label: '常规',
-    description: '数据、模板与同步',
+    description: '导入导出与模板',
     icon: Settings2,
   },
   {
@@ -40,24 +51,16 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   {
     id: 'account',
     label: '账号',
-    description: '登录与退出',
+    description: '登录与同步',
     icon: UserRound,
   },
+  {
+    id: 'about',
+    label: '关于',
+    description: '版本与更新',
+    icon: Info,
+  },
 ];
-
-const SettingsSection: React.FC<{ title: string; description: string; children: React.ReactNode }> = ({
-  title,
-  description,
-  children,
-}) => (
-  <section className="space-y-3">
-    <div>
-      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-      <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>
-    </div>
-    {children}
-  </section>
-);
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
@@ -67,13 +70,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRetrySync,
   onLogout,
   onOpenTemplate,
+  appearance,
 }) => {
   const [activeTab, setActiveTab] = React.useState<SettingsTab>('general');
-  const { user, isConfigured, requestSignIn } = useAuth();
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={t('Settings')} maxWidth="4xl">
-      <div className="grid min-h-[520px] gap-5 md:grid-cols-[190px_1fr]">
+      <div className="grid gap-5 md:min-h-[520px] md:grid-cols-[190px_1fr]">
         <nav className="glimmer-card rounded-2xl border p-1.5">
           <div className="grid grid-cols-3 gap-1 md:grid-cols-1">
             {SETTINGS_NAV_ITEMS.map((item) => {
@@ -109,6 +112,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </nav>
 
         <div className="min-w-0">
+          {activeTab === 'appearance' && <SettingsAppearancePanel appearance={appearance} />}
+
           {activeTab === 'general' && (
             <div className="space-y-6">
               <SettingsSection
@@ -169,72 +174,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </button>
               </SettingsSection>
-
-              <SettingsSection
-                title={t('Cloud Sync')}
-                description="手动同步只重试当前账号相关数据，适合网络恢复后使用。"
-              >
-                <button
-                  onClick={onRetrySync}
-                  className="glimmer-action-row flex w-full items-center gap-4 rounded-2xl p-4 text-left transition-colors"
-                >
-                  <div className="glimmer-action-icon flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl">
-                    <RefreshCw size={19} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-medium text-slate-800">{t('Manual sync')}</h4>
-                    <p className="mt-1 text-sm leading-5 text-slate-500">{t('Sync data with cloud storage')}</p>
-                  </div>
-                </button>
-              </SettingsSection>
             </div>
           )}
 
           {activeTab === 'data' && <DataSafetyPanel />}
 
           {activeTab === 'account' && (
-            <SettingsSection
-              title="云同步账号"
-              description="登录后日记会同步到云端。退出登录不会删掉这台电脑上的日记。"
-            >
-              {!isConfigured ? (
-                <p className="text-sm text-slate-500">这个版本没有配置云同步。</p>
-              ) : user ? (
-                <div className="glimmer-card flex flex-col gap-3 rounded-2xl border px-4 py-3 md:flex-row md:items-center md:justify-between">
-                  <div className="min-w-0">
-                    <div className="text-xs text-slate-500">当前账号</div>
-                    <div className="mt-0.5 truncate text-sm font-medium text-slate-800">{user.email}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onLogout();
-                    }}
-                    className="inline-flex items-center justify-center gap-2 rounded-apple-lg border px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
-                  >
-                    <LogOut size={15} />
-                    {t('Log out')}
-                  </button>
-                </div>
-              ) : (
-                <div className="glimmer-card flex flex-col gap-3 rounded-2xl border px-4 py-3 md:flex-row md:items-center md:justify-between">
-                  <div className="text-sm text-slate-600">还没有登录，日记只存在这台电脑上。</div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      requestSignIn();
-                    }}
-                    className="inline-flex items-center justify-center gap-2 rounded-apple-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-sky-600"
-                  >
-                    <LogIn size={15} />
-                    {t('Sign in')}
-                  </button>
-                </div>
-              )}
-            </SettingsSection>
+            <SettingsAccountPanel onClose={onClose} onRetrySync={onRetrySync} onLogout={onLogout} />
           )}
+
+          {activeTab === 'about' && <SettingsAboutPanel />}
         </div>
       </div>
     </Modal>

@@ -2,11 +2,13 @@ import { AppLayout } from './components/Layout/AppLayout';
 import { AuthScreen } from './components/Auth/AuthScreen';
 import { useAuth } from './context/useAuth';
 import { useAutoTimeTheme } from './hooks/useAutoTimeTheme';
+import { useEditorFontSize } from './hooks/useEditorFontSize';
 import { t } from './i18n';
 
 function App() {
   const { user, loading, isConfigured, localUserId, signInRequested, cancelSignIn } = useAuth();
-  const { theme, toggleTheme } = useAutoTimeTheme();
+  const { theme, mode, setThemeMode, toggleTheme } = useAutoTimeTheme();
+  const { fontSize, setFontSize } = useEditorFontSize();
 
   if (loading) {
     return (
@@ -30,7 +32,18 @@ function App() {
     return <AuthScreen onCancel={localUserId ? cancelSignIn : undefined} />;
   }
 
-  return <AppLayout theme={theme} onToggleTheme={toggleTheme} />;
+  return (
+    <AppLayout
+      theme={theme}
+      onToggleTheme={toggleTheme}
+      appearance={{
+        themeMode: mode,
+        editorFontSize: fontSize,
+        onThemeModeChange: setThemeMode,
+        onEditorFontSizeChange: setFontSize,
+      }}
+    />
+  );
 }
 
 export default App;

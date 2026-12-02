@@ -45,13 +45,15 @@ import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { planMonthFolder } from '../../utils/monthFolder';
 
 import { t } from '../../i18n';
+import type { AppearanceSettings } from '../../types/settings';
 
 type AppLayoutProps = {
   theme: 'light' | 'dark';
+  appearance: AppearanceSettings;
   onToggleTheme: () => void;
 };
 
-export const AppLayout: React.FC<AppLayoutProps> = ({ theme, onToggleTheme }) => {
+export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggleTheme }) => {
   const { user, signOut, isConfigured, requestSignIn, localUserId, autoSigningIn } = useAuth();
   // 本地数据的归属跟着存储层走：云端连不上时仍然是这个账号的数据。
   // 备份必须用它，否则未登录时会备份到空的匿名空间，把有效备份挤掉。
@@ -857,6 +859,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, onToggleTheme }) =>
         onRetrySync={handleRetrySync}
         onLogout={handleLogout}
         onOpenTemplate={handleOpenTemplateDiary}
+        appearance={appearance}
       />
 
       <ToastHost />

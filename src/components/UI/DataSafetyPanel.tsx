@@ -8,7 +8,7 @@ import { listLocalBackupFiles, restoreLocalBackupFile, revealLocalBackupFolder, 
 import { downloadFile } from '../../utils/fileSave';
 import { getErrorMessage, showToast } from '../../utils/toast';
 import { syncManager } from '../../utils/syncManager';
-import { syncQueue, type SyncOperation } from '../../utils/syncQueue';
+import { useSyncQueue } from '../../hooks/useSyncQueue';
 
 type DataSnapshot = ReturnType<typeof storage.getAllData>;
 
@@ -90,14 +90,13 @@ export const DataSafetyPanel: React.FC = () => {
       .then(() => window.location.reload())
       .catch((err) => showToast(`恢复失败：${getErrorMessage(err)}`, 'error'));
   };
-  const [queueItems, setQueueItems] = useState<SyncOperation[]>(() => syncQueue.getAll(activeUserId));
+  const { items: queueItems } = useSyncQueue(activeUserId);
   const [isRetrying, setIsRetrying] = useState(false);
 
   const refresh = useCallback(() => {
     setData(storage.getAllData());
     setBackups(storage.getBackups());
-    setQueueItems(syncQueue.getAll(activeUserId));
-  }, [activeUserId]);
+  }, []);
 
   useEffect(() => {
     refresh();
