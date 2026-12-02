@@ -97,7 +97,7 @@ export const DayCalendarStrip: React.FC<DayCalendarStripProps> = ({ diary }) => 
 
   const wrapper = (children: React.ReactNode) => (
     <div className="border-b px-4 py-2" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-header)' }}>
-      <div className="mx-auto max-w-5xl text-sm">{children}</div>
+      <div className="text-sm">{children}</div>
     </div>
   );
 

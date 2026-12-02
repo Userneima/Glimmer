@@ -24,7 +24,7 @@ export const TaskCarryoverPrompt: React.FC<TaskCarryoverPromptProps> = ({
 
   return (
     <div className="border-b px-4 py-2" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-header)' }}>
-      <div className="mx-auto flex max-w-5xl flex-col gap-2 rounded-apple border px-3 py-2.5 shadow-apple-sm sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-card)' }}>
+      <div className="flex flex-col gap-2 rounded-apple border px-3 py-2.5 shadow-apple-sm sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-card)' }}>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <p className="text-sm font-semibold text-primary-900">

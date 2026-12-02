@@ -73,7 +73,7 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
 
   return (
     <div className="border-b px-4 py-2" style={{ borderColor: 'var(--glimmer-border)', background: 'var(--glimmer-surface-header)' }}>
-      <div className="mx-auto max-w-5xl text-sm">
+      <div className="text-sm">
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
