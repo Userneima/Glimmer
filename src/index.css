@@ -963,6 +963,73 @@ input, textarea, select {
   color: var(--glimmer-task-dropped);
 }
 
+/* 文件夹树：和日记列表一套扁平行，靠缩进表示层级，不套卡片 */
+.glimmer-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--aurora-primary);
+  transition: background-color 0.15s ease;
+  user-select: none;
+}
+
+.glimmer-folder-row:hover {
+  background: color-mix(in srgb, var(--aurora-accent) 6%, transparent);
+}
+
+.glimmer-folder-row.is-active {
+  background: var(--glimmer-surface-active);
+  color: var(--aurora-accent);
+}
+
+.glimmer-folder-row.is-drag-over {
+  box-shadow: inset 0 0 0 1px var(--glimmer-border-strong);
+}
+
+.glimmer-folder-row .glimmer-folder-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--aurora-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.glimmer-folder-row .glimmer-folder-action:hover {
+  background: var(--glimmer-surface-active);
+  color: var(--aurora-primary);
+}
+
+.glimmer-folder-row .glimmer-folder-action.is-danger {
+  color: var(--glimmer-task-dropped);
+}
+
+.glimmer-folder-row .glimmer-folder-action.is-danger:hover {
+  background: color-mix(in srgb, var(--glimmer-task-dropped) 12%, transparent);
+  color: var(--glimmer-task-dropped);
+}
+
+/* 桌面左侧文件夹栏悬浮展开：盖在日记列表上，不挤压列表和正文。
+   用实心底色（半透明会把下面的日记和按钮透上来），只在右边缘留一层淡阴影。 */
+.glimmer-folder-overlay {
+  background: var(--glimmer-solid);
+  box-shadow: 10px 0 28px -16px rgba(15, 23, 42, 0.28);
+}
+
+/* 内部文件夹树自带的毛玻璃面板底色会让下面的内容透上来，这里只留外层的实心底。 */
+.glimmer-folder-overlay .glimmer-panel {
+  background: transparent;
+}
+
+:root[data-theme="dark"] .glimmer-folder-overlay {
+  box-shadow: 10px 0 28px -16px rgba(0, 0, 0, 0.7);
+}
+
 .glimmer-info-strip {
   background: color-mix(in srgb, var(--aurora-accent) 12%, var(--glimmer-surface-card));
   border: 1px solid color-mix(in srgb, var(--aurora-accent) 18%, var(--glimmer-border));

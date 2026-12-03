@@ -5,7 +5,7 @@
 ## 接手入口
 
 - `AppLayout.tsx` 是应用总装配，只负责串联 hook、全局面板、跨区域 handler。
-- `DesktopLeftSidebar.tsx` 负责桌面左侧栏的结构、导航与任务等入口布局。
+- `DesktopLeftSidebar.tsx` 负责桌面左侧栏的结构、导航与任务等入口布局。没固定时展开的面板是浮层（不占 flex 宽度），有弹窗开着时不自动收起（`hasOpenDialog()`）。
 - 新增大块 UI 时优先拆成同目录组件，不要继续扩大 `AppLayout.tsx`。
 
 ## 边界
