@@ -126,13 +126,16 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmingEmpty(true)}
-                className="text-sm text-primary-500 transition-colors hover:text-red-500"
-              >
-                {t('Empty Trash')}
-              </button>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingEmpty(true)}
+                  className="inline-flex items-center gap-1.5 rounded-apple-sm px-2.5 py-1.5 text-sm font-medium text-red-500 transition-colors hover:bg-[var(--glimmer-danger-surface)] hover:text-red-600"
+                >
+                  <Trash2 size={14} strokeWidth={1.75} />
+                  {t('Empty Trash')}
+                </button>
+              </div>
             )}
           </>
         )}

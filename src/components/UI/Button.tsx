@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'glass';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'glass' | 'accent';
   size?: 'sm' | 'md' | 'lg';
   children: React.ReactNode;
 }
@@ -41,6 +41,12 @@ export const Button: React.FC<ButtonProps> = ({
       text-primary-700
       hover:bg-primary-100
       active:bg-primary-200
+    `.replace(/\s+/g, ' ').trim(),
+    accent: `
+      glimmer-accent-button
+      text-white
+      shadow-apple-sm
+      hover:shadow-apple
     `.replace(/\s+/g, ' ').trim(),
     danger: `
       bg-gradient-to-b from-semantic-error to-red-600

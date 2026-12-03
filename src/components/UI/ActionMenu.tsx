@@ -3,16 +3,26 @@ import { MoreVertical } from 'lucide-react';
 
 interface ActionItem {
   label: string;
-  onClick?: () => void;
-  children?: ActionItem[];
+  onClick: () => void;
 }
 
 interface ActionMenuProps {
   items: ActionItem[];
   className?: string;
+  title?: string;
+  label?: string;
+  menuAlign?: 'left' | 'right';
+  menuPlacement?: 'down' | 'up';
 }
 
-export const ActionMenu: React.FC<ActionMenuProps> = ({ items, className }) => {
+export const ActionMenu: React.FC<ActionMenuProps> = ({
+  items,
+  className,
+  title = 'More actions',
+  label,
+  menuAlign = 'right',
+  menuPlacement = 'down',
+}) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 
@@ -26,66 +36,42 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({ items, className }) => {
     return () => document.removeEventListener('click', onDocClick);
   }, []);
 
-  const [submenuIndex, setSubmenuIndex] = useState<number | null>(null);
-
   return (
     <div className={`relative inline-block ${className ?? ''}`} ref={ref}>
       <button
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(v => !v)}
-        className="inline-flex items-center justify-center p-2 rounded hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-        title="More actions"
+        className={`inline-flex items-center justify-center rounded transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          label ? 'gap-1 px-2 py-1.5 text-[13px] text-primary-500' : 'p-2'
+        }`}
+        title={title}
         type="button"
       >
         <MoreVertical size={16} />
+        {label ? <span className="whitespace-nowrap">{label}</span> : null}
       </button>
 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded shadow z-50"
+          className={`absolute z-50 w-44 overflow-hidden rounded-apple border shadow-apple backdrop-blur-apple ${
+            menuAlign === 'left' ? 'left-0' : 'right-0'
+          } ${menuPlacement === 'up' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}
+          style={{ backgroundColor: 'var(--glimmer-surface-strong)', borderColor: 'var(--glimmer-border)' }}
         >
           {items.map((it, idx) => (
-            <div key={idx} className="relative">
-              <button
-                role="menuitem"
-                onClick={() => {
-                  if (it.onClick) {
-                    it.onClick();
-                    setOpen(false);
-                  } else if (it.children) {
-                    setSubmenuIndex(idx === submenuIndex ? null : idx);
-                  }
-                }}
-                onMouseEnter={() => it.children && setSubmenuIndex(idx)}
-                onMouseLeave={() => it.children && setSubmenuIndex(null)}
-                className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center justify-between"
-              >
-                <span>{it.label}</span>
-                {it.children && <span className="text-xs text-gray-400">›</span>}
-              </button>
-
-              {it.children && submenuIndex === idx && (
-                <div className="absolute top-0 right-full mr-2 w-48 bg-white border border-gray-200 rounded shadow">
-                  {it.children.map((c, j) => (
-                    <button
-                      key={j}
-                      role="menuitem"
-                      onClick={() => {
-                        if (c.onClick) {
-                          c.onClick();
-                        }
-                        setOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50"
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <button
+              key={idx}
+              role="menuitem"
+              onClick={() => {
+                it.onClick();
+                setOpen(false);
+              }}
+              className="w-full text-left px-3 py-2 text-sm text-primary-900 transition-colors hover:bg-primary-50"
+            >
+              {it.label}
+            </button>
           ))}
         </div>
       )}

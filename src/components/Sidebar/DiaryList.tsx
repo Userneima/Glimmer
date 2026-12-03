@@ -10,6 +10,7 @@ import {
   toDateInputValue,
 } from '../../utils/date';
 import { getDiaryWordCount } from '../../utils/text';
+import { getDiaryPreviewText } from '../../utils/diaryPreview';
 import { isLongTermMasterDiary, isSystemDiary } from '../../utils/diarySystem';
 import { Modal } from '../UI/Modal';
 import { Button } from '../UI/Button';
@@ -117,6 +118,21 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     setBackfillMax(toDateInputValue(Date.now()));
     setIsBackfillOpen(true);
   };
+
+  const backfillButtonRef = useRef<HTMLButtonElement>(null);
+  const closeBackfill = () => {
+    setIsBackfillOpen(false);
+    backfillButtonRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!isBackfillOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeBackfill();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isBackfillOpen]);
 
   const openOrCreateForDay = (timestamp: number, existing?: Diary) => {
     if (existing) onSelectDiary(existing.id);
@@ -257,19 +273,6 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     return result;
   }, [folders]);
 
-  // 摘要按段落取字，段与段之间用「 · 」隔开。跳过正文里的 h1-h3 小标题（「流水账」「今日计划」），
-  // 直接从段落和列表取，否则每篇摘要都以同一个模板标题开头。
-  const getPreviewText = (content: string): string => {
-    const div = document.createElement('div');
-    div.innerHTML = content;
-    const blocks = Array.from(div.querySelectorAll('p, li, blockquote, pre'))
-      .filter((node) => !node.querySelector('p, li'))
-      .map((node) => (node.textContent ?? '').replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    const text = blocks.length > 0 ? blocks.join(' · ') : (div.textContent ?? '').trim();
-    return text.slice(0, 100) + (text.length > 100 ? '...' : '');
-  };
-
   // 列表里未来时间（例如同步时钟偏差算出的「36分钟后」）统一显示「刚刚」，
   // 公共的 formatRelativeTime 保持不变。
   const formatListRelativeTime = (timestamp: number): string => {
@@ -322,8 +325,9 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             </button>
             {/* 补写：默认今天还是主按钮，这里专门给过去的日子留入口 */}
             <button
+              ref={backfillButtonRef}
               type="button"
-              onClick={() => (isBackfillOpen ? setIsBackfillOpen(false) : openBackfill())}
+              onClick={() => (isBackfillOpen ? closeBackfill() : openBackfill())}
               className="p-2.5 rounded-xl border transition-colors duration-200"
               style={{
                 borderColor: 'var(--glimmer-border)',
@@ -341,7 +345,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
               <>
                 <div
                   className="fixed inset-0 z-40"
-                  onClick={() => setIsBackfillOpen(false)}
+                  onClick={closeBackfill}
                 />
                 <div
                   className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border p-3 shadow-lg"
@@ -496,6 +500,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             sortedDiaries.map(diary => {
             const isLongTermMaster = isLongTermMasterDiary(diary);
             const isActive = currentDiaryId === diary.id;
+            const previewText = getDiaryPreviewText(diary.content, diary.id);
 
             // 长期任务系统文档固定在列表最上方，只占一行。
             if (isLongTermMaster) {
@@ -572,9 +577,9 @@ export const DiaryList: React.FC<DiaryListProps> = ({
                 </div>
                 <p
                   className="mb-1.5 line-clamp-2 text-[13px] leading-relaxed"
-                  style={{ color: 'var(--aurora-secondary)' }}
+                  style={{ color: previewText ? 'var(--aurora-secondary)' : 'var(--aurora-muted)' }}
                 >
-                  {getPreviewText(diary.content) || t('No content')}
+                  {previewText || t('Nothing written yet')}
                 </p>
                 <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--aurora-muted)' }}>
                   <span className="font-medium">{getDiaryWordCount(diary.content)} {t('words')}</span>

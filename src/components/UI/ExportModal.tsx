@@ -3,9 +3,9 @@ import { FileText, Code, FileJson, FileType, File, Check, FolderOpen, Files } fr
 import { ActionMenu } from './ActionMenu';
 import type { Diary } from '../../types';
 import { Modal } from '../UI/Modal';
+import { Button } from './Button';
 import { t } from '../../i18n';
 import { storage } from '../../utils/storage';
-import { ModalFooter } from './ModalFooter';
 import { showToast } from '../../utils/toast';
 import {
   type ExportFileMode,
@@ -53,7 +53,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const effectiveFileMode: ExportFileMode = isSingleDiaryExport ? 'combined' : fileMode;
 
   const getFormatButtonClass = (targetFormat: ExportFormat) =>
-    `p-3 border rounded-lg flex flex-col items-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+    `px-1 py-2.5 border rounded-lg flex flex-col items-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
       format === targetFormat
         ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
         : 'hover:bg-gray-50 text-gray-700'
@@ -167,7 +167,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div className="flex-1 min-w-0">
                 <div className="font-medium">{t('All Diaries')}</div>
                 <div className="text-sm text-gray-500">
-                  {t('Export all')} {diaries.length} {t('Diaries')}
+                  {t('Export all {count} diaries', { count: diaries.length })}
                 </div>
               </div>
               {exportType === 'all' && <Check size={16} className="text-blue-600 ml-2" />}
@@ -219,7 +219,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <label className="block text-sm font-medium text-gray-700 mb-2">
             {t('Export Format')}
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-5 gap-2">
             <button
               onClick={() => setFormat('markdown')}
               role="button"
@@ -227,7 +227,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className={getFormatButtonClass('markdown')}
             >
               <FileText size={24} />
-              <span className="text-sm font-medium">{t('Markdown')}</span>
+              <span className="whitespace-nowrap text-xs font-medium">{t('Markdown')}</span>
             </button>
             <button
               onClick={() => setFormat('html')}
@@ -236,7 +236,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className={getFormatButtonClass('html')}
             >
               <Code size={24} />
-              <span className="text-sm font-medium">{t('HTML')}</span>
+              <span className="whitespace-nowrap text-xs font-medium">{t('HTML')}</span>
             </button>
             <button
               onClick={() => setFormat('json')}
@@ -245,7 +245,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className={getFormatButtonClass('json')}
             >
               <FileJson size={24} />
-              <span className="text-sm font-medium">{t('JSON')}</span>
+              <span className="whitespace-nowrap text-xs font-medium">{t('JSON')}</span>
             </button>
             <button
               onClick={() => setFormat('docx')}
@@ -254,7 +254,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className={getFormatButtonClass('docx')}
             >
               <FileType size={24} />
-              <span className="text-sm font-medium">{t('Word')}</span>
+              <span className="whitespace-nowrap text-xs font-medium">{t('Word')}</span>
             </button>
             <button
               onClick={() => setFormat('pdf')}
@@ -263,7 +263,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className={getFormatButtonClass('pdf')}
             >
               <File size={24} />
-              <span className="text-sm font-medium">{t('PDF')}</span>
+              <span className="whitespace-nowrap text-xs font-medium">{t('PDF')}</span>
             </button>
           </div>
           <p className="text-xs text-slate-500 mt-2">
@@ -273,29 +273,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </p>
         </div>
 
-        <div className="flex gap-2 pt-4 items-center">
-          <ModalFooter
-            primaryLabel={isExporting ? t('Exporting...') : t('Export')}
-            primaryOnClick={handleExport}
-            primaryDisabled={isExporting}
-            secondaryLabel={t('Cancel')}
-            secondaryOnClick={onClose}
-          >
-            <div className="ml-1">
-              <ActionMenu
-                items={[
-                  {
-                    label: t('Export All Data'),
-                    children: [
-                      { label: 'JSON', onClick: () => void exportAllData('json') },
-                      { label: t('Markdown'), onClick: () => void exportAllData('markdown') },
-                      { label: t('HTML'), onClick: () => void exportAllData('html') },
-                    ],
-                  },
-                ]}
-              />
-            </div>
-          </ModalFooter>
+        <div className="flex items-center gap-2 pt-4">
+          <div className="mr-auto">
+            <ActionMenu
+              title={t('Export All Data')}
+              label={t('Export All Data')}
+              menuAlign="left"
+              menuPlacement="up"
+              items={[
+                { label: 'JSON', onClick: () => void exportAllData('json') },
+                { label: t('Markdown'), onClick: () => void exportAllData('markdown') },
+                { label: t('HTML'), onClick: () => void exportAllData('html') },
+              ]}
+            />
+          </div>
+          <Button variant="secondary" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button variant="accent" onClick={handleExport} disabled={isExporting}>
+            {isExporting ? t('Exporting...') : t('Export')}
+          </Button>
         </div>
       </div>
     </Modal>

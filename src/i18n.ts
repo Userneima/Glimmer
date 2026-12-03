@@ -147,7 +147,7 @@ const translations: Record<string, string> = {
   'No diaries yet. Create one!': '暂无日记，创建一个吧！',
   'Create first diary': '创建第一篇日记',
   'Showing diaries summary': '显示 {visible} / 共 {total} 篇',
-  'No content': '无内容',
+  'Nothing written yet': '还没写',
   'Are you sure you want to delete this diary? This action cannot be undone.': '删掉这篇日记？它会先进废纸篓，30 天内还能恢复。',
   'Clear': '清除',
   'Merge': '合并',
@@ -198,7 +198,7 @@ const translations: Record<string, string> = {
   // Formats & Export messages
   'Markdown': 'Markdown',
   'Word': 'Word',
-  'Export all': '导出所有',
+  'Export all {count} diaries': '导出全部 {count} 篇日记',
   'Exporting all diaries to Word format will create separate files. Please export one at a time for now.': '将所有日记导出为 Word 会创建多个文件，请一次导出一条。',
   'Exporting all diaries to PDF format will create separate files. Please export one at a time for now.': '将所有日记导出为 PDF 会创建多个文件，请一次导出一条。',
   'Export failed. Please try again.': '导出失败，请重试。',
