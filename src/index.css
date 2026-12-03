@@ -864,6 +864,12 @@ input, textarea, select {
   padding-top: 24px;
 }
 
+/* 正文获得焦点时不加全局的蓝色光晕：光标已经说明在哪打字，
+   光晕会把 768px 的行宽边界描成一个框（2026-12-03 他指出）。 */
+.ProseMirror:focus-visible {
+  box-shadow: none;
+}
+
 .ProseMirror > :first-child {
   margin-top: 0;
 }
