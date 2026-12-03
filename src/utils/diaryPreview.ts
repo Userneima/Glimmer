@@ -53,7 +53,7 @@ const decodeEntities = (text: string): string =>
     return decodeNamedEntity(entity, match);
   });
 
-const buildPreviewText = (html: string): string => {
+const buildBodyText = (html: string): string => {
   if (!html) return '';
 
   const parts: string[] = [];
@@ -107,7 +107,14 @@ const buildPreviewText = (html: string): string => {
 
   flush();
 
-  const text = parts.join(' ');
+  return parts.join(' ');
+};
+
+// 正文全文（跳过小标题、不带截断），字数和摘要都从这里取，只维护一套解析。
+export const getDiaryBodyText = (html: string): string => buildBodyText(html);
+
+const buildPreviewText = (html: string): string => {
+  const text = buildBodyText(html);
   return text.slice(0, 100) + (text.length > 100 ? '...' : '');
 };
 

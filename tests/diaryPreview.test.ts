@@ -2,7 +2,7 @@
 // 按需求写：列表摘要只取正文（跳过小标题），段落之间用空格分开，空模板返回空字符串交给界面显示「还没写」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDiaryPreviewText } from '../src/utils/diaryPreview.ts';
+import { getDiaryBodyText, getDiaryPreviewText } from '../src/utils/diaryPreview.ts';
 
 const taskItem = (text: string, checked: boolean) =>
   `<li data-type="taskItem" data-checked="${checked}"><label><input type="checkbox"${checked ? ' checked' : ''}><span></span></label><div><p>${text}</p></div></li>`;
@@ -64,4 +64,13 @@ test('comments are skipped and common named entities decode', () => {
 test('cache by diary id returns fresh text after content changes', () => {
   assert.equal(getDiaryPreviewText('<p>旧</p>', 'd1'), '旧');
   assert.equal(getDiaryPreviewText('<p>新</p>', 'd1'), '新');
+});
+
+test('getDiaryBodyText 返回不截断的正文，跳过小标题', () => {
+  const body = '字'.repeat(120);
+  assert.equal(getDiaryBodyText(`<h2>流水账</h2><p>${body}</p>`), body);
+});
+
+test('getDiaryBodyText 空模板返回空字符串', () => {
+  assert.equal(getDiaryBodyText('<h2>流水账</h2><p></p><p></p><h2>今日计划</h2>'), '');
 });

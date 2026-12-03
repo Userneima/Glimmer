@@ -1,22 +1,12 @@
-const stripHtml = (html: string): string => {
-  return html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-};
+import { getDiaryBodyText } from './diaryPreview.ts';
 
+// 字数只数正文：跳过小标题，和列表摘要用同一套正文提取，免得两处口径不一样。
 export const getDiaryWordCount = (htmlContent: string): number => {
   if (!htmlContent) {
     return 0;
   }
 
-  const text = stripHtml(htmlContent);
+  const text = getDiaryBodyText(htmlContent);
   if (!text) {
     return 0;
   }

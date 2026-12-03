@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal } from './Modal';
 import type { Diary, Folder } from '../../types';
 import { v4 as uuidv4 } from 'uuid';
@@ -77,6 +77,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   onImportFolders,
 }) => {
   const [files, setFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [fileStatuses, setFileStatuses] = useState<Record<string, string>>({});
@@ -430,12 +431,30 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">{t('Files')}</label>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {t('Choose files')}
+            </Button>
+            <span className="min-w-0 flex-1 truncate text-sm text-gray-500">
+              {files.length > 0 ? files.map((f) => f.name).join('、') : t('No file selected')}
+            </span>
+          </div>
+          {/* 浏览器自带的文件控件是英文的，藏起来，用上面的中文按钮触发。 */}
           <input
+            ref={fileInputRef}
             type="file"
             multiple
             accept=".json,application/json,.md,.markdown,.html,.htm,.txt,.docx,.pdf"
-            onChange={(e) => handleFilesSelected(e.target.files)}
-            className="w-full"
+            onChange={(e) => {
+              handleFilesSelected(e.target.files);
+              e.target.value = '';
+            }}
+            className="hidden"
           />
         </div>
 

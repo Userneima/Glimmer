@@ -15,6 +15,7 @@ import { LongTermFocusStrip } from '../Editor/LongTermFocusStrip';
 import { TrashModal } from '../UI/TrashModal';
 import { ExportModal } from '../UI/ExportModal';
 import { ImportModal } from '../UI/ImportModal';
+import { Button } from '../UI/Button';
 import { SettingsModal } from '../UI/SettingsModal';
 import { DesktopUpdateNotice } from '../UI/DesktopUpdateNotice';
 import { BookOpen, Settings, Menu, X, ChevronLeft, ChevronRight, Upload, Download, Moon, Sun } from 'lucide-react';
@@ -592,24 +593,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                     {t('Select a diary from the list or create a new one')}
                   </p>
                     <div className="flex gap-3 justify-center">
-                      <button
+                      <Button
+                        variant="secondary"
+                        size="lg"
                         onClick={() => setIsImportModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-b from-semantic-success to-green-600 text-white rounded-apple font-medium shadow-apple hover:shadow-apple-lg transition-all duration-200 active:scale-[0.97]"
                         title={t('Import files (JSON/MD/HTML/TXT/DOCX/PDF)')}
                         aria-label={t('Import files')}
                       >
                         <Upload size={18} strokeWidth={1.75} />
                         {t('Import')}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="accent"
+                        size="lg"
                         onClick={() => openExportModal('all')}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-b from-accent-500 to-accent-600 text-white rounded-apple font-medium shadow-apple hover:shadow-apple-lg transition-all duration-200 active:scale-[0.97]"
                         title={t('Export all diaries')}
                         aria-label={t('Export all diaries')}
                       >
                         <Download size={18} strokeWidth={1.75} />
                         {t('Export All Diaries')}
-                      </button>
+                      </Button>
                     </div>
                 </div>
               </div>
@@ -727,20 +730,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                       {t('Select a diary from the list or create a new one')}
                     </p>
                     <div className="flex flex-col gap-3 w-full max-w-sm">
-                      <button
+                      <Button
+                        variant="secondary"
+                        size="lg"
                         onClick={() => setIsImportModalOpen(true)}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-b from-semantic-success to-green-600 text-white rounded-apple font-medium shadow-apple hover:shadow-apple-lg transition-all duration-200 active:scale-[0.97] w-full"
+                        className="w-full"
                       >
                         <Upload size={18} strokeWidth={1.75} />
                         {t('Import')}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="accent"
+                        size="lg"
                         onClick={() => openExportModal('all')}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-b from-accent-500 to-accent-600 text-white rounded-apple font-medium shadow-apple hover:shadow-apple-lg transition-all duration-200 active:scale-[0.97] w-full"
+                        className="w-full"
                       >
                         <Download size={18} strokeWidth={1.75} />
                         {t('Export All Diaries')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}

@@ -169,6 +169,8 @@ const translations: Record<string, string> = {
   // Export / Import modal labels
   'Supported formats': '支持的格式',
   'Files': '文件',
+  'Choose files': '选择文件',
+  'No file selected': '未选择文件',
   'Files to import': '要导入的文件',
   'Replace existing data (instead of merging)': '替换现有数据（而非合并）',
   'Ready': '就绪',
@@ -183,6 +185,8 @@ const translations: Record<string, string> = {
   'Import failed. Please try again.': '导入失败，请重试。',
   'Importing...': '导入中...',
   'Import': '导入',
+  'Open diary list': '打开日记列表',
+  'Back to editor': '回到编辑器',
   'Export': '导出',
   'Export completed': '导出完成',
   'Diary moved successfully': '日记移动成功',

@@ -38,11 +38,14 @@ type LongTermFocusStripProps = {
 
 export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHtml, onOpenSource }) => {
   const items = useMemo(() => parseLongTermFocus(sourceHtml), [sourceHtml]);
-  const [collapsed, setCollapsed] = useState(() => !shouldExpandFocusStrip({
+  // 手机上默认收成一行，点再展开。窗口宽度只在打开时量一次，拖窄拉宽时不会自己翻面。
+  const [initialExpanded] = useState(() => shouldExpandFocusStrip({
     today: todayKey(),
     lastShownDate: readShownDate(),
     manuallyCollapsed: readManualCollapsed(),
+    isNarrow: typeof window !== 'undefined' && window.innerWidth < 768,
   }));
+  const [collapsed, setCollapsed] = useState(!initialExpanded);
   // 只露前五件，剩下的点「展开全部」。不记忆：每次打开先看到短的那版。
   const [expanded, setExpanded] = useState(false);
   // 下一步默认收成一行，点哪行展开哪行。不记忆：下次打开还是先看一行。
@@ -65,14 +68,15 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
     return (shortNameCounts.get(short) ?? 0) > 1 ? name : short;
   };
 
-  // 记下今天已经展示过，同一天后面再打开的日记就默认收起了。
+  // 真展开了才记下今天已经展示过；窄屏默认收起、手动收起都不算，晚点在电脑上打开还能自动展开一次。
   useEffect(() => {
+    if (!initialExpanded) return;
     try {
       localStorage.setItem(SHOWN_DATE_KEY, todayKey());
     } catch {
       // 记不住只是下次打开还会展开
     }
-  }, []);
+  }, [initialExpanded]);
 
   const toggle = () => {
     setCollapsed((value) => {
