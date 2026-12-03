@@ -44,6 +44,8 @@ src-tauri/target/release/bundle/dmg/Glimmer_版本号_aarch64.dmg
 
 `.dmg` 是给用户手动下载安装的，`Glimmer.app.tar.gz` 和 `latest.json` 是给自动更新用的。
 
+6. 发布后在本机马上跑一次 `npm run desktop:local-update`（照样在干净的检出里跑），App 里点更新装上。本机用的是本地签名的开发版，版本号落后于新正式版时，App 每次启动都会提示装 GitHub 上的正式版；装了正式版会换成临时签名，日历、文件夹这些权限要重新问一遍。本地更新会生成比正式版高一位补丁号的开发版（例如正式版 0.3.0 → `0.3.1-dev.<时间戳>`），装上后正式版就不再提示。
+
 ## 本地开发更新（不发布版本）
 
 日常改完想让 App 自己更新，不手动替换安装包：
