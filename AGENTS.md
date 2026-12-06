@@ -47,8 +47,8 @@ tests/                        Tests if added later
 
 - Before opening large source files, read `docs/ai-handoff/CODEBASE_MAP.md` to locate the smallest relevant entry.
 - When working inside a subdirectory, read the nearest `AGENTS.md` in that directory first.
-- Do not default-read generated or dependency folders: `node_modules/`, `dist/`, `src-tauri/target/`, `src-tauri/gen/schemas/`.
-- Prefer `rg` to locate handlers/functions before opening high-context files such as `AppLayout.tsx`, `storage.ts`, and `cloud.ts`.
+- Do not default-read generated or dependency folders: `node_modules/`, `dist/`, `.git/`, `package-lock.json`, `.DS_Store`, `src-tauri/target/`, `src-tauri/gen/schemas/`.
+- Prefer targeted `Grep` / `rg` or `Glob` to locate handlers/functions before opening high-context files such as `AppLayout.tsx`, `storage.ts`, and `cloud.ts`.
 
 ---
 
@@ -104,7 +104,7 @@ tests/                        Tests if added later
 
 - Always run `git diff --check` before reporting completion after file edits.
 - Documentation-only changes: no build required unless the edited docs change commands, release rules, or setup instructions.
-- Frontend source changes: run `npm run build:web`; run `npm run lint` when the change touches imports, hooks, state, or shared utilities.
+- Frontend source changes: run `npx tsc -b` (the root `tsconfig.json` only has `references`, so `tsc --noEmit` checks nothing) and `npm run build:web`; run `npm run lint` when the change touches imports, hooks, state, or shared utilities.
 - Persistence, sync, export, editor content, or system diary changes: run `npm run build:web` and manually smoke-check the affected flow where feasible.
 - Desktop/Tauri changes: run `npm run desktop:build`; also confirm `npm run build:web` still passes when shared frontend code changed.
 - If validation cannot be run, state exactly why and what risk remains.
@@ -140,3 +140,10 @@ tests/                        Tests if added later
 - Add rules here only for repeated mistakes, structural boundaries, validation changes, privacy boundaries, release decisions, or long-lived workflow decisions.
 - If a rule needs long examples, tables, procedures, or domain reference, move the details into a focused document under `docs/` and keep only the trigger and link here.
 - If this file grows too large to scan quickly, prefer pruning or moving detail into focused docs before adding more rules.
+
+---
+
+# Reply Language
+
+- Always reply to the user in Chinese, including status updates, summaries, and reports on finished work. Code, commands, file paths, and commit messages stay in English.
+- Long sessions with lots of English tool output have caused replies to drift into English. Before sending each reply, check that it is written in Chinese.
