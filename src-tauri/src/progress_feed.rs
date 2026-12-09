@@ -55,9 +55,25 @@ pub async fn read_progress_feed() -> Result<String, String> {
         .map_err(|e| e.to_string())?
 }
 
-// 只认进展服务自己的页面，且不含空白和控制字符（服务给的链接都是转义过的）。
+// 只认两种：服务首页，和打开某件事面板的 `#base=…&t=…` / `#t=…`。不认打开对话的 `#s=…`：
+// 对话面板会取时间线，可能调模型。全为可见 ASCII（服务给的链接都转义过）。
 fn is_progress_link(url: &str) -> bool {
-    url.starts_with(LINK_PREFIX) && url.bytes().all(|b| b.is_ascii_graphic())
+    if !url.bytes().all(|b| b.is_ascii_graphic()) {
+        return false;
+    }
+    if url == LINK_PREFIX {
+        return true;
+    }
+    let Some(fragment) = url.strip_prefix(LINK_PREFIX).and_then(|rest| rest.strip_prefix('#')) else {
+        return false;
+    };
+    let parts: Vec<&str> = fragment.split('&').collect();
+    let value_ok = |part: &str, key: &str| part.strip_prefix(key).is_some_and(|v| !v.is_empty() && !v.contains('#'));
+    match parts.as_slice() {
+        [t] => value_ok(t, "t="),
+        [base, t] => value_ok(base, "base=") && value_ok(t, "t="),
+        _ => false,
+    }
 }
 
 // 「在图上看」：用默认浏览器打开进展服务给的链接。
@@ -81,6 +97,12 @@ mod tests {
     fn only_the_services_own_pages_open() {
         assert!(is_progress_link("http://127.0.0.1:8765/"));
         assert!(is_progress_link("http://127.0.0.1:8765/#base=Developer%2Fapp&t=Developer%2Fapp%23x"));
+        assert!(is_progress_link("http://127.0.0.1:8765/#t=Developer%2Fother"));
+        assert!(!is_progress_link("http://127.0.0.1:8765/#s=abc"));
+        assert!(!is_progress_link("http://127.0.0.1:8765/#base=x&s=abc"));
+        assert!(!is_progress_link("http://127.0.0.1:8765/#t=a&s=abc"));
+        assert!(!is_progress_link("http://127.0.0.1:8765/#t="));
+        assert!(!is_progress_link("http://127.0.0.1:8765/api/focus"));
         assert!(!is_progress_link("http://127.0.0.1:8766/"));
         assert!(!is_progress_link("http://127.0.0.1:87650/"));
         assert!(!is_progress_link("http://localhost:8765/"));

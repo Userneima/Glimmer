@@ -41,6 +41,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const isText = (value: unknown): value is string => typeof value === 'string';
 
+// 「在图上看」只认打开某件事面板的链接；旧版缓存里打开对话的 `#s=` 链接不给按钮（对话面板可能调模型）。
+// 桌面版 Rust 那层（is_progress_link）按同样的规则再挡一次。
+const THING_LINK = /^http:\/\/127\.0\.0\.1:8765\/#(?:base=[^&#\s]+&)?t=[^&#\s]+$/;
+export const isThingLink = (link: string) => THING_LINK.test(link);
+
 const parseThing = (raw: unknown): ProgressThing | null => {
   if (!isRecord(raw) || !isText(raw.title) || !raw.title.trim()) return null;
   if (raw.status !== 'doing' && raw.status !== 'stuck') return null;
@@ -52,7 +57,7 @@ const parseThing = (raw: unknown): ProgressThing | null => {
     next: raw.next as string,
     lastAt: raw.lastAt as string,
     prompt: raw.prompt as string,
-    link: raw.link as string,
+    link: isThingLink(raw.link as string) ? (raw.link as string) : '',
   };
 };
 

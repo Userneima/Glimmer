@@ -7,6 +7,7 @@ import {
   PROGRESS_STALE_AFTER_MS,
   createProgressStore,
   findProgressGroup,
+  isThingLink,
   parseProgressFeed,
   progressView,
   readCachedProgress,
@@ -85,4 +86,14 @@ test('缓存超过一天就不用，读不到存储也不报错', () => {
   assert.equal(readCachedProgress(2_000), null);
   (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => { throw new Error('blocked'); } };
   assert.equal(readCachedProgress(2_000), null);
+});
+
+test('只给打开事项面板的链接留「在图上看」，旧缓存里打开对话的链接去掉', () => {
+  assert.equal(isThingLink('http://127.0.0.1:8765/#base=Developer%2Fapp&t=Developer%2Fapp%23x'), true);
+  assert.equal(isThingLink('http://127.0.0.1:8765/#t=a'), true);
+  assert.equal(isThingLink('http://127.0.0.1:8765/#s=abc'), false);
+  assert.equal(isThingLink('http://127.0.0.1:8765/#t=a&s=b'), false);
+  assert.equal(isThingLink('http://127.0.0.1:8766/#t=a'), false);
+  const feed = parseProgressFeed(feedOf(group('论文', 1, [{ ...thing('a'), link: 'http://127.0.0.1:8765/#s=old' }])));
+  assert.equal(feed?.groups[0].things[0].link, '');
 });

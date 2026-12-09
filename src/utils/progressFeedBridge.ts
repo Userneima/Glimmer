@@ -20,7 +20,7 @@ export const startProgressPolling = () => {
   users += 1;
   if (users === 1) {
     window.addEventListener('focus', onFocus);
-    timer = window.setInterval(() => void progressStore.refresh(true), PROGRESS_POLL_MS);
+    timer = window.setInterval(() => void progressStore.refresh(), PROGRESS_POLL_MS);
   }
   void progressStore.refresh();
   return () => {
