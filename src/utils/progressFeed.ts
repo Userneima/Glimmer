@@ -30,48 +30,111 @@ export type ProgressSnapshot = {
   fetchedAt: number;
 };
 
-export const PROGRESS_FEED_URL = 'http://127.0.0.1:8765/api/focus';
+// 进展服务的首页，「还有 N 件，在图上看」打开它。读哪个地址固定在桌面版 Rust 那层，前端不传地址。
+export const PROGRESS_HOME = 'http://127.0.0.1:8765/';
 const CACHE_KEY = 'glimmer-progress-feed-cache';
-// 读不到时先用上次那份，件数变灰；超过一天的旧数据不再显示，免得拿过期的件数当现状。
+// 读失败或超过 10 分钟没读到新的，件数变淡；超过一天的旧数据不再显示，免得拿过期的件数当现状。
 export const PROGRESS_STALE_AFTER_MS = 10 * 60 * 1000;
 export const PROGRESS_DROP_AFTER_MS = 24 * 60 * 60 * 1000;
 
-const str = (value: unknown) => (typeof value === 'string' ? value : '');
-const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const isText = (value: unknown): value is string => typeof value === 'string';
 
-// 外来数据，逐个字段核对；形状不对的组或事直接丢掉，不让一条坏数据弄崩横条。
-export const parseProgressFeed = (raw: unknown): ProgressFeed | null => {
-  if (!raw || typeof raw !== 'object') return null;
-  const groups = (raw as { groups?: unknown }).groups;
-  if (!Array.isArray(groups)) return null;
-  const parsed: ProgressGroup[] = [];
-  groups.forEach((group) => {
-    if (!group || typeof group !== 'object') return;
-    const g = group as Record<string, unknown>;
-    const name = str(g.name).trim();
-    if (!name) return;
-    const things: ProgressThing[] = (Array.isArray(g.things) ? g.things : [])
-      .filter((thing): thing is Record<string, unknown> => !!thing && typeof thing === 'object' && !!str((thing as Record<string, unknown>).title))
-      .map((thing) => ({
-        title: str(thing.title),
-        status: thing.status === 'stuck' ? 'stuck' : 'doing',
-        headline: str(thing.headline),
-        next: str(thing.next),
-        lastAt: str(thing.lastAt),
-        prompt: str(thing.prompt),
-        link: str(thing.link),
-      }));
-    parsed.push({ name, open: Math.max(num(g.open), things.length), stuck: num(g.stuck), things });
-  });
-  return { updatedAt: str((raw as { updatedAt?: unknown }).updatedAt), groups: parsed };
+const parseThing = (raw: unknown): ProgressThing | null => {
+  if (!isRecord(raw) || !isText(raw.title) || !raw.title.trim()) return null;
+  if (raw.status !== 'doing' && raw.status !== 'stuck') return null;
+  if (![raw.headline, raw.next, raw.lastAt, raw.prompt, raw.link].every(isText)) return null;
+  return {
+    title: raw.title,
+    status: raw.status,
+    headline: raw.headline as string,
+    next: raw.next as string,
+    lastAt: raw.lastAt as string,
+    prompt: raw.prompt as string,
+    link: raw.link as string,
+  };
 };
 
-// 横条里一件长期任务的全名常带括号（「论文（主线：…）」），进展那边按短名分组；全名或短名对上都算。
-export const findProgressGroup = (feed: ProgressFeed | null, itemName: string): ProgressGroup | null => {
+// 外来数据，逐个字段核对。任何一处形状不对就整份不收：收成「0 件」会盖掉上一份好的缓存，
+// 让人以为事情都收尾了；整份不收时界面继续显示上一份，并标成旧的。
+export const parseProgressFeed = (raw: unknown): ProgressFeed | null => {
+  if (!isRecord(raw) || !isText(raw.updatedAt) || !Array.isArray(raw.groups)) return null;
+  const groups: ProgressGroup[] = [];
+  for (const group of raw.groups) {
+    if (!isRecord(group) || !isText(group.name) || !group.name.trim()) return null;
+    if (!isCount(group.open) || !isCount(group.stuck) || !Array.isArray(group.things)) return null;
+    const things = group.things.map(parseThing);
+    if (things.some((thing) => thing === null)) return null;
+    const valid = things as ProgressThing[];
+    groups.push({ name: group.name.trim(), open: Math.max(group.open, valid.length), stuck: group.stuck, things: valid });
+  }
+  return { updatedAt: raw.updatedAt, groups };
+};
+
+// 横条里一件长期任务的全名常带括号（「论文（主线：…）」），进展那边按短名分组。
+// 全名对上优先；只有这个短名在横条里独一份时才按短名对，免得「课题（乙）」「课题（丙）」都挂上「课题」那组。
+export const findProgressGroup = (feed: ProgressFeed | null, itemName: string, shortIsUnique: boolean): ProgressGroup | null => {
   if (!feed) return null;
   const full = itemName.trim();
+  const exact = feed.groups.find((group) => group.name === full);
+  if (exact || !shortIsUnique) return exact ?? null;
   const short = shortName(full);
-  return feed.groups.find((group) => group.name === full) ?? feed.groups.find((group) => group.name === short) ?? null;
+  return feed.groups.find((group) => group.name === short) ?? null;
+};
+
+// 现在该不该显示、要不要变淡：每次渲染都按当前时间算，日记一直开着也会按时变淡、隐藏。
+export const progressView = (snapshot: ProgressSnapshot | null, failedAt: number, now: number) => {
+  if (!snapshot || now - snapshot.fetchedAt > PROGRESS_DROP_AFTER_MS) return { visible: false, stale: false };
+  return { visible: true, stale: failedAt > snapshot.fetchedAt || now - snapshot.fetchedAt > PROGRESS_STALE_AFTER_MS };
+};
+
+export type ProgressState = { snapshot: ProgressSnapshot | null; failedAt: number };
+
+// 整个窗口共用一份：切日记时横条会重新挂载，不能每挂一次就去读一次，同时只发一个请求。
+export const createProgressStore = (
+  read: () => Promise<unknown>,
+  options: { now?: () => number; minGapMs?: number; initial?: ProgressSnapshot | null; save?: (snapshot: ProgressSnapshot) => void } = {},
+) => {
+  const now = options.now ?? Date.now;
+  const minGapMs = options.minGapMs ?? 60 * 1000;
+  let state: ProgressState = { snapshot: options.initial ?? null, failedAt: 0 };
+  let inflight: Promise<void> | null = null;
+  let lastAttempt = -Infinity;
+  const listeners = new Set<() => void>();
+  const set = (next: ProgressState) => {
+    state = next;
+    listeners.forEach((listener) => listener());
+  };
+  const refresh = (force = false): Promise<void> => {
+    if (inflight) return inflight;
+    if (!force && now() - lastAttempt < minGapMs) return Promise.resolve();
+    lastAttempt = now();
+    inflight = read()
+      .then((raw) => {
+        const feed = parseProgressFeed(raw);
+        if (!feed) throw new Error('progress feed has an unexpected shape');
+        const snapshot = { feed, fetchedAt: now() };
+        options.save?.(snapshot);
+        set({ snapshot, failedAt: 0 });
+      })
+      .catch((err) => {
+        console.warn('Failed to read progress feed', err);
+        set({ ...state, failedAt: now() });
+      })
+      .finally(() => {
+        inflight = null;
+      });
+    return inflight;
+  };
+  return {
+    get: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    refresh,
+  };
 };
 
 export const readCachedProgress = (now = Date.now()): ProgressSnapshot | null => {
@@ -80,8 +143,8 @@ export const readCachedProgress = (now = Date.now()): ProgressSnapshot | null =>
     if (!raw) return null;
     const stored = JSON.parse(raw) as { feed?: unknown; fetchedAt?: unknown };
     const feed = parseProgressFeed(stored.feed);
-    const fetchedAt = num(stored.fetchedAt);
-    if (!feed || !fetchedAt || now - fetchedAt > PROGRESS_DROP_AFTER_MS) return null;
+    const fetchedAt = stored.fetchedAt;
+    if (!feed || !isCount(fetchedAt) || !fetchedAt || now - fetchedAt > PROGRESS_DROP_AFTER_MS) return null;
     return { feed, fetchedAt };
   } catch {
     return null;

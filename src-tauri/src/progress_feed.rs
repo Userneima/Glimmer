@@ -1,54 +1,29 @@
-// 「长期在做」每行右边的「几件没收尾」：从本机一个进展服务读 JSON（只认 127.0.0.1 / localhost 的 http 地址）。
+// 「长期在做」每行右边的「几件没收尾」：从本机进展服务读 JSON。
 // 前端是网页，直接请求本机服务会被那边按来源拒掉，也会碰上跨域；所以由这里去读，前端只拿正文。
+// 读哪个地址写死在这里，前端不传地址：这个命令能被前端调用，不能变成访问本机任意端口、路径的口子。
 // 不加 HTTP 库：只发一个 GET、读到对方关连接为止，标准库就够。
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream};
 use std::process::Command;
 use std::time::Duration;
 
+const FEED_PORT: u16 = 8765;
+const FEED_PATH: &str = "/api/focus";
+// 「在图上看」只打开这个服务自己的页面。
+const LINK_PREFIX: &str = "http://127.0.0.1:8765/";
 // 服务那边算一次约两秒，留足余量；连不上要快点放弃，免得切回窗口时一直挂着。
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 2 * 1024 * 1024;
 
-struct LocalUrl {
-    host: String,
-    port: u16,
-    path: String,
-}
-
-// 只放行本机 http 地址。这个命令能被前端传任意字符串调用，不能变成随便访问网络的口子。
-fn parse_local_url(url: &str) -> Result<LocalUrl, String> {
-    let rest = url.strip_prefix("http://").ok_or("只支持本机 http 地址")?;
-    let (authority, path) = match rest.find(['/', '#', '?']) {
-        Some(i) if rest.as_bytes()[i] == b'/' => (&rest[..i], &rest[i..]),
-        Some(i) => (&rest[..i], "/"),
-        None => (rest, "/"),
-    };
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) => (h, p.parse::<u16>().map_err(|_| "端口不对")?),
-        None => (authority, 80),
-    };
-    if host != "127.0.0.1" && host != "localhost" {
-        return Err("只支持本机地址".into());
-    }
-    let path = path.split('#').next().unwrap_or("/").to_string();
-    Ok(LocalUrl { host: host.to_string(), port, path })
-}
-
-fn http_get(url: &LocalUrl) -> Result<String, String> {
-    let addr = (url.host.as_str(), url.port)
-        .to_socket_addrs()
-        .map_err(|e| e.to_string())?
-        .next()
-        .ok_or("地址解析不了")?;
+fn http_get(port: u16, path: &str) -> Result<String, String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).map_err(|e| e.to_string())?;
     stream.set_read_timeout(Some(READ_TIMEOUT)).map_err(|e| e.to_string())?;
     stream.set_write_timeout(Some(CONNECT_TIMEOUT)).map_err(|e| e.to_string())?;
     // 不带 Origin：对方只接受本机页面和脚本，这里就是本机脚本。
     let request = format!(
-        "GET {} HTTP/1.0\r\nHost: {}:{}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
-        url.path, url.host, url.port
+        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(request.as_bytes()).map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
@@ -73,18 +48,24 @@ fn http_get(url: &LocalUrl) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn read_progress_feed(url: String) -> Result<String, String> {
-    let parsed = parse_local_url(&url)?;
+pub async fn read_progress_feed() -> Result<String, String> {
     // 网络读写会阻塞，放到后台线程，别卡住界面。
-    tauri::async_runtime::spawn_blocking(move || http_get(&parsed))
+    tauri::async_runtime::spawn_blocking(|| http_get(FEED_PORT, FEED_PATH))
         .await
         .map_err(|e| e.to_string())?
 }
 
-// 「在图上看」：用默认浏览器打开进展服务给的链接，同样只认本机地址。
+// 只认进展服务自己的页面，且不含空白和控制字符（服务给的链接都是转义过的）。
+fn is_progress_link(url: &str) -> bool {
+    url.starts_with(LINK_PREFIX) && url.bytes().all(|b| b.is_ascii_graphic())
+}
+
+// 「在图上看」：用默认浏览器打开进展服务给的链接。
 #[tauri::command]
 pub fn open_progress_link(url: String) -> Result<(), String> {
-    parse_local_url(&url)?;
+    if !is_progress_link(&url) {
+        return Err("只打开进展服务的页面".into());
+    }
     Command::new("open")
         .arg(&url)
         .spawn()
@@ -94,26 +75,28 @@ pub fn open_progress_link(url: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{http_get, parse_local_url};
+    use super::{http_get, is_progress_link, FEED_PATH};
 
     #[test]
-    fn only_local_http_addresses_pass() {
-        let ok = parse_local_url("http://127.0.0.1:8765/api/focus").unwrap();
-        assert_eq!((ok.host.as_str(), ok.port, ok.path.as_str()), ("127.0.0.1", 8765, "/api/focus"));
-        assert_eq!(parse_local_url("http://localhost:8765/#s=abc").unwrap().path, "/");
-        assert!(parse_local_url("https://127.0.0.1:8765/").is_err());
-        assert!(parse_local_url("http://example.com/").is_err());
-        assert!(parse_local_url("http://127.0.0.1.evil.com/").is_err());
-        assert!(parse_local_url("http://127.0.0.1@evil.com/").is_err());
-        assert!(parse_local_url("file:///etc/passwd").is_err());
+    fn only_the_services_own_pages_open() {
+        assert!(is_progress_link("http://127.0.0.1:8765/"));
+        assert!(is_progress_link("http://127.0.0.1:8765/#base=Developer%2Fapp&t=Developer%2Fapp%23x"));
+        assert!(!is_progress_link("http://127.0.0.1:8766/"));
+        assert!(!is_progress_link("http://127.0.0.1:87650/"));
+        assert!(!is_progress_link("http://localhost:8765/"));
+        assert!(!is_progress_link("https://127.0.0.1:8765/"));
+        assert!(!is_progress_link("http://127.0.0.1:8765@evil.com/"));
+        assert!(!is_progress_link("http://127.0.0.1:8765/ x"));
+        assert!(!is_progress_link("http://127.0.0.1:8765/\r\nX: y"));
+        assert!(!is_progress_link("file:///etc/passwd"));
     }
 
-    // 对着真在跑的服务读一次：PROGRESS_FEED_TEST_URL=http://127.0.0.1:8765/api/focus cargo test -- --ignored
+    // 对着真在跑的服务读一次（可换端口测副本）：PROGRESS_FEED_TEST_PORT=8766 cargo test -- --ignored
     #[test]
     #[ignore]
     fn reads_a_running_local_service() {
-        let url = std::env::var("PROGRESS_FEED_TEST_URL").expect("set PROGRESS_FEED_TEST_URL");
-        let body = http_get(&parse_local_url(&url).unwrap()).unwrap();
+        let port = std::env::var("PROGRESS_FEED_TEST_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(super::FEED_PORT);
+        let body = http_get(port, FEED_PATH).unwrap();
         let value: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert!(value["groups"].is_array());
     }

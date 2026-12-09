@@ -6,7 +6,7 @@
 
 - `src/main.rs` 是 Tauri 后端入口。
 - `src/calendar.rs` 只读 Mac 日历（EventKit，在 Glimmer 进程内调用，权限才记在 Glimmer 名下）。授权说明在 `Info.plist`，只有打包后的 App 能弹授权框，`desktop:dev` 的裸二进制读不了。
-- `src/progress_feed.rs` 读本机进展服务的 JSON（「长期在做」每行的「几件没收尾」），并用默认浏览器打开它给的链接；两个命令都只放行 `127.0.0.1` / `localhost` 的 http 地址。
+- `src/progress_feed.rs` 读本机进展服务的 JSON（「长期在做」每行的「几件没收尾」，地址写死为 `127.0.0.1:8765/api/focus`，前端不传地址），并用默认浏览器打开它给的链接（只放行 `http://127.0.0.1:8765/` 下的页面）。
 - `src/credentials.rs` 把云同步的邮箱、密码（勾了「记住密码」才存）和自动登录开关存进系统钥匙串，供自动重新登录和登录页预填。
 - `tauri.conf.json`、`capabilities/`、`gen/` 与桌面权限和打包相关。
 

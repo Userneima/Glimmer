@@ -1,18 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronRight, Target } from 'lucide-react';
 import { t } from '../../i18n';
 import { parseLongTermFocus, shortName } from '../../utils/longTermFocus';
 import { toDateInputValue } from '../../utils/date';
 import { shouldExpandFocusStrip } from '../../utils/focusStripVisibility';
-import {
-  PROGRESS_FEED_URL,
-  PROGRESS_STALE_AFTER_MS,
-  findProgressGroup,
-  readCachedProgress,
-  type ProgressGroup,
-  type ProgressSnapshot,
-} from '../../utils/progressFeed';
-import { fetchProgressFeed, openProgressLink } from '../../utils/progressFeedBridge';
+import { PROGRESS_HOME, findProgressGroup, progressView, type ProgressGroup } from '../../utils/progressFeed';
+import { openProgressLink, progressStore, startProgressPolling } from '../../utils/progressFeedBridge';
 
 // 每篇日记上方的「长期在做」。内容只从「长期任务」文档里读，这里不能编辑：
 // 改就点过去在文档里改，免得同一份清单在两处各有一份。
@@ -40,41 +33,28 @@ const readShownDate = () => {
 
 const todayKey = () => toDateInputValue(Date.now());
 
-// 进展服务每 10 分钟整理一轮，这边开着时 5 分钟读一次就够；切回窗口时也读一次。
-const PROGRESS_POLL_MS = 5 * 60 * 1000;
 // 进展那边的颜色：粉色是做了一半，橙色是有卡住的。日记里不闪，免得打扰写字。
 const PROGRESS_DOING_COLOR = '#d98aa6';
 const PROGRESS_STUCK_COLOR = '#e0954f';
-const PROGRESS_HOME = new URL('/', PROGRESS_FEED_URL).href;
 
 const clockOf = (ms: number) => {
   const date = new Date(ms);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 };
 
-// 读不到时保留上次那份（readCachedProgress 只给一天以内的），不报错、不挡写日记。
+// 读不到时保留上次那份，不报错、不挡写日记；变淡和隐藏每分钟按当前时间重算一次。
 const useProgressSnapshot = () => {
-  const [snapshot, setSnapshot] = useState<ProgressSnapshot | null>(() => readCachedProgress());
+  const state = useSyncExternalStore(progressStore.subscribe, progressStore.get);
   const [now, setNow] = useState(() => Date.now());
-  const load = useCallback(() => {
-    fetchProgressFeed()
-      .then((next) => {
-        if (next) setSnapshot(next);
-      })
-      .catch((err) => console.warn('Failed to read progress feed', err))
-      .finally(() => setNow(Date.now()));
-  }, []);
+  useEffect(() => startProgressPolling(), []);
   useEffect(() => {
-    load();
-    window.addEventListener('focus', load);
-    const timer = window.setInterval(load, PROGRESS_POLL_MS);
-    return () => {
-      window.removeEventListener('focus', load);
-      window.clearInterval(timer);
-    };
-  }, [load]);
-  const stale = !!snapshot && now - snapshot.fetchedAt > PROGRESS_STALE_AFTER_MS;
-  return { snapshot, stale };
+    const timer = window.setInterval(() => setNow(Date.now()), 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // 状态一变（读到新的或读失败）也按那一刻算，不等下一分钟。
+  const at = Math.max(now, state.snapshot?.fetchedAt ?? 0, state.failedAt);
+  const view = progressView(state.snapshot, state.failedAt, at);
+  return { snapshot: view.visible ? state.snapshot : null, stale: view.stale };
 };
 
 const ProgressBadge: React.FC<{ group: ProgressGroup; stale: boolean; fetchedAt: number; open: boolean; onToggle: () => void }> = ({
@@ -125,7 +105,7 @@ const ProgressList: React.FC<{ group: ProgressGroup }> = ({ group }) => {
               className="inline-block h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full"
               style={{ background: thing.status === 'stuck' ? PROGRESS_STUCK_COLOR : PROGRESS_DOING_COLOR }}
             />
-            <span className="shrink-0 text-primary-800">{thing.title}</span>
+            <span className="min-w-0 max-w-[55%] shrink-0 truncate text-primary-800" title={thing.title}>{thing.title}</span>
             {thing.headline ? <span className="min-w-0 truncate text-primary-500" title={thing.headline}>{thing.headline}</span> : null}
           </div>
           {thing.next ? (
@@ -279,8 +259,8 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
                 </span>
               );
 
-              // 进展那边没有这件、或这件都收尾了，就和以前一样只有名字和下一步。
-              const group = findProgressGroup(progress?.feed ?? null, item.name);
+              // 进展那边没有这件，就和以前一样只有名字和下一步。
+              const group = findProgressGroup(progress?.feed ?? null, item.name, (shortNameCounts.get(shortName(item.name)) ?? 0) === 1);
               const showProgress = !!group && group.open > 0;
               const progressOpen = showProgress && openProgress.has(item.name);
               const badge = showProgress && progress ? (
@@ -291,6 +271,12 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
                   open={progressOpen}
                   onToggle={() => toggleProgress(item.name)}
                 />
+              ) : group && progress ? (
+                // 对上了但都收尾了：写 0，和「进展那边没有这件」分得开。
+                <span className={`shrink-0 px-1.5 py-1 text-xs text-primary-300 ${progressStale ? 'opacity-50' : ''}`}>
+                  <span className="hidden sm:inline">{t('Progress open count', { count: 0 })}</span>
+                  <span className="sm:hidden">0</span>
+                </span>
               ) : null;
 
               // 没有下一步的事只显示名字，点开也没有别的可看。
