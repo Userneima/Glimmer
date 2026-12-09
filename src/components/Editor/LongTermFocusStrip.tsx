@@ -1,9 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Target } from 'lucide-react';
 import { t } from '../../i18n';
 import { parseLongTermFocus, shortName } from '../../utils/longTermFocus';
 import { toDateInputValue } from '../../utils/date';
 import { shouldExpandFocusStrip } from '../../utils/focusStripVisibility';
+import {
+  PROGRESS_FEED_URL,
+  PROGRESS_STALE_AFTER_MS,
+  findProgressGroup,
+  readCachedProgress,
+  type ProgressGroup,
+  type ProgressSnapshot,
+} from '../../utils/progressFeed';
+import { fetchProgressFeed, openProgressLink } from '../../utils/progressFeedBridge';
 
 // 每篇日记上方的「长期在做」。内容只从「长期任务」文档里读，这里不能编辑：
 // 改就点过去在文档里改，免得同一份清单在两处各有一份。
@@ -31,6 +40,122 @@ const readShownDate = () => {
 
 const todayKey = () => toDateInputValue(Date.now());
 
+// 进展服务每 10 分钟整理一轮，这边开着时 5 分钟读一次就够；切回窗口时也读一次。
+const PROGRESS_POLL_MS = 5 * 60 * 1000;
+// 进展那边的颜色：粉色是做了一半，橙色是有卡住的。日记里不闪，免得打扰写字。
+const PROGRESS_DOING_COLOR = '#d98aa6';
+const PROGRESS_STUCK_COLOR = '#e0954f';
+const PROGRESS_HOME = new URL('/', PROGRESS_FEED_URL).href;
+
+const clockOf = (ms: number) => {
+  const date = new Date(ms);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+};
+
+// 读不到时保留上次那份（readCachedProgress 只给一天以内的），不报错、不挡写日记。
+const useProgressSnapshot = () => {
+  const [snapshot, setSnapshot] = useState<ProgressSnapshot | null>(() => readCachedProgress());
+  const [now, setNow] = useState(() => Date.now());
+  const load = useCallback(() => {
+    fetchProgressFeed()
+      .then((next) => {
+        if (next) setSnapshot(next);
+      })
+      .catch((err) => console.warn('Failed to read progress feed', err))
+      .finally(() => setNow(Date.now()));
+  }, []);
+  useEffect(() => {
+    load();
+    window.addEventListener('focus', load);
+    const timer = window.setInterval(load, PROGRESS_POLL_MS);
+    return () => {
+      window.removeEventListener('focus', load);
+      window.clearInterval(timer);
+    };
+  }, [load]);
+  const stale = !!snapshot && now - snapshot.fetchedAt > PROGRESS_STALE_AFTER_MS;
+  return { snapshot, stale };
+};
+
+const ProgressBadge: React.FC<{ group: ProgressGroup; stale: boolean; fetchedAt: number; open: boolean; onToggle: () => void }> = ({
+  group, stale, fetchedAt, open, onToggle,
+}) => {
+  // 总件数一直写出来，有卡住的再补一句，不然「1 件卡住了」会把另外十几件藏起来。
+  const label = group.stuck > 0
+    ? `${t('Progress open count', { count: group.open })}，${t('Progress stuck count', { count: group.stuck })}`
+    : t('Progress open count', { count: group.open });
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      title={stale ? t('Progress last updated', { time: clockOf(fetchedAt) }) : label}
+      className={`flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-primary-400 transition-colors hover:text-accent-600 ${stale ? 'opacity-50' : ''}`}
+    >
+      <span
+        className="inline-block h-1.5 w-1.5 rounded-full"
+        style={{ background: group.stuck > 0 ? PROGRESS_STUCK_COLOR : PROGRESS_DOING_COLOR }}
+      />
+      {/* 手机上只留数字，不然会挤掉下一步 */}
+      <span className="hidden sm:inline">{label}</span>
+      <span className="sm:hidden">{group.open}</span>
+    </button>
+  );
+};
+
+const ProgressList: React.FC<{ group: ProgressGroup }> = ({ group }) => {
+  const [copied, setCopied] = useState<number | null>(null);
+  const copy = (index: number, text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(index);
+      window.setTimeout(() => setCopied((value) => (value === index ? null : value)), 1500);
+    }).catch((err) => console.warn('Failed to copy continue prompt', err));
+  };
+  const open = (url: string) => {
+    openProgressLink(url).catch((err) => console.warn('Failed to open progress link', err));
+  };
+  const more = group.open - group.things.length;
+  return (
+    // 和下一步那一列对齐：名字列 7rem 加 0.75rem 间距。
+    <ul className="mb-1 mt-0.5 space-y-1.5 pl-[7.75rem] max-sm:pl-3">
+      {group.things.map((thing, index) => (
+        <li key={`${index}-${thing.title}`} className="min-w-0 text-[13px]">
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span
+              className="inline-block h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full"
+              style={{ background: thing.status === 'stuck' ? PROGRESS_STUCK_COLOR : PROGRESS_DOING_COLOR }}
+            />
+            <span className="shrink-0 text-primary-800">{thing.title}</span>
+            {thing.headline ? <span className="min-w-0 truncate text-primary-500" title={thing.headline}>{thing.headline}</span> : null}
+          </div>
+          {thing.next ? (
+            <div className="truncate pl-3 text-primary-400" title={thing.next}>{t('Progress next step', { next: thing.next })}</div>
+          ) : null}
+          <div className="flex gap-3 pl-3 text-xs">
+            {thing.prompt ? (
+              <button type="button" onClick={() => copy(index, thing.prompt)} className="text-primary-400 transition-colors hover:text-accent-600">
+                {copied === index ? t('Copied') : t('Copy continue prompt')}
+              </button>
+            ) : null}
+            {thing.link ? (
+              <button type="button" onClick={() => open(thing.link)} className="text-primary-400 transition-colors hover:text-accent-600">
+                {t('View in map')}
+              </button>
+            ) : null}
+          </div>
+        </li>
+      ))}
+      {more > 0 ? (
+        <li>
+          <button type="button" onClick={() => open(PROGRESS_HOME)} className="text-xs text-primary-400 transition-colors hover:text-accent-600">
+            {t('Progress more in map', { count: more })}
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
+};
+
 type LongTermFocusStripProps = {
   sourceHtml: string;
   onOpenSource: () => void;
@@ -51,6 +176,9 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
   // 下一步默认收成一行，点哪行展开哪行。不记忆：下次打开还是先看一行。
   // 按名字记：文档里插入、删除、调顺序后，展开的还是原来那件。
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set<string>());
+  // 哪几件展开了「没收尾」的清单，同样按名字记、不记忆。
+  const [openProgress, setOpenProgress] = useState<Set<string>>(() => new Set<string>());
+  const { snapshot: progress, stale: progressStale } = useProgressSnapshot();
   const hiddenCount = items.length - VISIBLE_COUNT;
   const showAll = expanded && hiddenCount > 0;
   // 清单删到五件以内时忘掉「展开全部」，以后再变长还是先露前五件。
@@ -86,6 +214,15 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
       } catch {
         // 记不住只是下次打开还按默认来
       }
+      return next;
+    });
+  };
+
+  const toggleProgress = (key: string) => {
+    setOpenProgress((value) => {
+      const next = new Set(value);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
@@ -142,31 +279,47 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
                 </span>
               );
 
+              // 进展那边没有这件、或这件都收尾了，就和以前一样只有名字和下一步。
+              const group = findProgressGroup(progress?.feed ?? null, item.name);
+              const showProgress = !!group && group.open > 0;
+              const progressOpen = showProgress && openProgress.has(item.name);
+              const badge = showProgress && progress ? (
+                <ProgressBadge
+                  group={group}
+                  stale={progressStale}
+                  fetchedAt={progress.fetchedAt}
+                  open={progressOpen}
+                  onToggle={() => toggleProgress(item.name)}
+                />
+              ) : null;
+
               // 没有下一步的事只显示名字，点开也没有别的可看。
-              if (item.next === null) {
-                return (
-                  <li key={`${index}-${item.name}`}>
-                    <div className="flex items-baseline gap-3 rounded-md px-2 py-1 -mx-2">
-                      {nameSpan}
-                    </div>
-                  </li>
-                );
-              }
+              const row = item.next === null ? (
+                <div className="-mx-2 flex min-w-0 flex-1 items-baseline gap-3 rounded-md px-2 py-1">
+                  {nameSpan}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => toggleRow(item.name)}
+                  className="-mx-2 flex min-w-0 flex-1 items-baseline gap-3 rounded-md px-2 py-1 text-left transition-colors hover:bg-[var(--glimmer-surface-card-hover)]"
+                  aria-expanded={rowOpen}
+                  title={rowOpen ? undefined : item.next}
+                >
+                  {nameSpan}
+                  <span className={`min-w-0 flex-1 text-[13px] text-primary-500 ${rowOpen ? 'whitespace-normal' : 'truncate'}`}>
+                    {item.next}
+                  </span>
+                </button>
+              );
 
               return (
                 <li key={`${index}-${item.name}`}>
-                  <button
-                    type="button"
-                    onClick={() => toggleRow(item.name)}
-                    className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-3 rounded-md px-2 py-1 text-left transition-colors hover:bg-[var(--glimmer-surface-card-hover)]"
-                    aria-expanded={rowOpen}
-                    title={rowOpen ? undefined : item.next}
-                  >
-                    {nameSpan}
-                    <span className={`min-w-0 flex-1 text-[13px] text-primary-500 ${rowOpen ? 'whitespace-normal' : 'truncate'}`}>
-                      {item.next}
-                    </span>
-                  </button>
+                  <div className="flex items-start gap-1">
+                    {row}
+                    {badge}
+                  </div>
+                  {progressOpen && group ? <ProgressList group={group} /> : null}
                 </li>
               );
             })}

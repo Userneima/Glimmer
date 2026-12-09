@@ -2,6 +2,7 @@ mod agent_inbox;
 mod calendar;
 mod credentials;
 mod files;
+mod progress_feed;
 mod update_server;
 
 use serde::{Deserialize, Serialize};
@@ -640,6 +641,8 @@ fn main() {
             credentials::load_login,
             files::save_to_downloads,
             files::open_calendar_privacy_settings,
+            progress_feed::read_progress_feed,
+            progress_feed::open_progress_link,
             finish_exit,
             list_local_backups,
             read_local_backup,
