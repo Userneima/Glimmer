@@ -308,6 +308,9 @@ export const Editor: React.FC<EditorProps> = ({
         };
       },
     }).configure({
+      // Pasted pictures are stored inline as data: URLs. Without this they are
+      // dropped when the entry is reopened, and the next edit saves it without them.
+      allowBase64: true,
       HTMLAttributes: {
         class: 'max-w-full h-auto rounded-lg',
       },
