@@ -1,7 +1,8 @@
-import { isSameColor, type InkPair } from './inkColor';
+import { adaptInk, isSameColor, type InkPair } from './inkColor';
 import { getUiSetting, setUiSetting } from './uiSetting';
 
 const COLOR_AUTO_BOLD_KEY = 'glimmer-color-auto-bold';
+const DEFAULT_TEXT_COLOR_KEY = 'glimmer-default-text-color';
 
 export type TextColor = InkPair & { id: string; name: string };
 
@@ -35,4 +36,17 @@ export const isColorAutoBoldEnabled = () => getUiSetting(COLOR_AUTO_BOLD_KEY) !=
 
 export const setColorAutoBoldEnabled = (enabled: boolean) => {
   setUiSetting(COLOR_AUTO_BOLD_KEY, enabled ? 'on' : 'off');
+};
+
+/** The colour the keyboard shortcut applies. */
+export const getDefaultTextColor = (): TextColor => {
+  const stored = getUiSetting(DEFAULT_TEXT_COLOR_KEY) ?? '';
+  // The first builds stored a hex value instead of an id.
+  return TEXT_COLORS.find(({ id }) => id === stored)
+    ?? findTextColor({ darkInk: adaptInk(stored)?.dark })
+    ?? TEXT_COLORS[0];
+};
+
+export const setDefaultTextColor = (color: TextColor) => {
+  setUiSetting(DEFAULT_TEXT_COLOR_KEY, color.id);
 };

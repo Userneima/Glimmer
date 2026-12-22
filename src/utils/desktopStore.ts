@@ -23,6 +23,8 @@ const DATA_KEY_PREFIXES = [
   'glimmer-theme-override',
   'glimmer-editor-font-size',
   'glimmer-color-auto-bold',
+  'glimmer-default-text-color',
+  'glimmer-shortcuts',
 ];
 
 const BACKUP_KEY_PREFIX = 'diaries_backups';

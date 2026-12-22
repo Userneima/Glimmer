@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { Editor } from '@tiptap/react';
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code, Link as LinkIcon, RotateCcw, Ban } from 'lucide-react';
+import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code, Link as LinkIcon, RotateCcw, Ban, Pin } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
 import { t } from '../../i18n';
+import { useShortcuts } from '../../hooks/useShortcuts';
 import {
   TEXT_COLORS,
+  getDefaultTextColor,
   isColorAutoBoldEnabled,
+  setDefaultTextColor,
   type TextColor,
 } from '../../utils/textColorSettings';
+import { shortcutLabel, withShortcut } from '../../utils/shortcuts';
 import { applyTextColor, clearTextColor, readTextColor } from './textColor';
 
 interface TextBubbleMenuProps {
@@ -101,10 +105,12 @@ const isDarkTheme = () =>
   typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
 
 export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
+  useShortcuts();
   const [isVisible, setIsVisible] = useState(false);
   const [isImageMode, setIsImageMode] = useState(false);
   const [imageWidthPercent, setImageWidthPercent] = useState(100);
   const [position, setPosition] = useState<MenuPosition>({ top: 0, left: 0, side: 'above', isInView: true });
+  const [defaultColor, setDefaultColor] = useState(getDefaultTextColor);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
@@ -299,6 +305,9 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
     else applyTextColor(editor, color, isColorAutoBoldEnabled());
   };
 
+  const canSetDefault = Boolean(activeColor) && activeColor?.id !== defaultColor.id;
+  const defaultKeys = shortcutLabel('defaultColor');
+
   return (
     <>
       {isVisible && (
@@ -350,35 +359,35 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
                 <BubbleButton
                   onMouseDown={handleAction(() => editor.chain().focus().toggleBold().run())}
                   isActive={editor.isActive('bold')}
-                  title={t('Bold')}
+                  title={withShortcut(t('Bold'), 'bold')}
                 >
                   <Bold size={16} strokeWidth={1.75} />
                 </BubbleButton>
                 <BubbleButton
                   onMouseDown={handleAction(() => editor.chain().focus().toggleItalic().run())}
                   isActive={editor.isActive('italic')}
-                  title={t('Italic')}
+                  title={withShortcut(t('Italic'), 'italic')}
                 >
                   <Italic size={16} strokeWidth={1.75} />
                 </BubbleButton>
                 <BubbleButton
                   onMouseDown={handleAction(() => editor.chain().focus().toggleUnderline().run())}
                   isActive={editor.isActive('underline')}
-                  title={t('Underline')}
+                  title={withShortcut(t('Underline'), 'underline')}
                 >
                   <UnderlineIcon size={16} strokeWidth={1.75} />
                 </BubbleButton>
                 <BubbleButton
                   onMouseDown={handleAction(() => editor.chain().focus().toggleStrike().run())}
                   isActive={editor.isActive('strike')}
-                  title={t('Strikethrough')}
+                  title={withShortcut(t('Strikethrough'), 'strike')}
                 >
                   <Strikethrough size={16} strokeWidth={1.75} />
                 </BubbleButton>
                 <BubbleButton
                   onMouseDown={handleAction(() => editor.chain().focus().toggleCode().run())}
                   isActive={editor.isActive('code')}
-                  title={t('Code')}
+                  title={withShortcut(t('Code'), 'code')}
                 >
                   <Code size={16} strokeWidth={1.75} />
                 </BubbleButton>
@@ -396,11 +405,12 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
               >
                 {TEXT_COLORS.map((color) => {
                   const isActive = activeColor?.id === color.id;
+                  const isDefault = defaultColor.id === color.id;
                   return (
                     <button
                       key={color.id}
                       type="button"
-                      title={color.name}
+                      title={isDefault && defaultKeys ? `${color.name}（默认，${defaultKeys}）` : color.name}
                       aria-label={color.name}
                       aria-pressed={isActive}
                       onMouseDown={handleAction(() => pickColor(color))}
@@ -415,6 +425,13 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
                             : undefined,
                         }}
                       />
+                      {isDefault && (
+                        <span
+                          data-default-color={color.id}
+                          className="absolute bottom-0 h-[3px] w-[3px] rounded-full"
+                          style={{ backgroundColor: 'var(--aurora-secondary)' }}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -430,6 +447,24 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
                   }`}
                 >
                   <Ban size={15} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={!canSetDefault}
+                  title={canSetDefault
+                    ? `把${activeColor?.name}设为默认颜色${defaultKeys ? `（${defaultKeys}）` : ''}`
+                    : `默认颜色是${defaultColor.name}，先点别的颜色再点这里就能换`}
+                  aria-label="设为默认颜色"
+                  onMouseDown={handleAction(() => {
+                    if (!canSetDefault || !activeColor) return;
+                    setDefaultTextColor(activeColor);
+                    setDefaultColor(activeColor);
+                  })}
+                  className={`flex h-8 w-7 items-center justify-center rounded-apple-sm text-primary-600 ${
+                    canSetDefault ? 'hover:bg-primary-100' : 'cursor-default opacity-35'
+                  }`}
+                >
+                  <Pin size={15} strokeWidth={1.75} />
                 </button>
               </div>
             </>

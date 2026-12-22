@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, FileText, Info, Palette, Settings2, ShieldCheck, Upload, UserRound } from 'lucide-react';
+import { Download, FileText, Info, Keyboard, Palette, Settings2, ShieldCheck, Upload, UserRound } from 'lucide-react';
 import { t } from '../../i18n';
 import type { AppearanceSettings } from '../../types/settings';
 import { Modal } from './Modal';
@@ -7,6 +7,7 @@ import { DataSafetyPanel } from './DataSafetyPanel';
 import { SettingsAboutPanel } from './SettingsAboutPanel';
 import { SettingsAccountPanel } from './SettingsAccountPanel';
 import { SettingsAppearancePanel } from './SettingsAppearancePanel';
+import { SettingsShortcutsPanel } from './SettingsShortcutsPanel';
 import { SettingsSection } from './SettingsSection';
 
 interface SettingsModalProps {
@@ -20,7 +21,7 @@ interface SettingsModalProps {
   appearance: AppearanceSettings;
 }
 
-type SettingsTab = 'appearance' | 'general' | 'data' | 'account' | 'about';
+type SettingsTab = 'appearance' | 'general' | 'shortcuts' | 'data' | 'account' | 'about';
 
 type SettingsNavItem = {
   id: SettingsTab;
@@ -41,6 +42,12 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     label: '常规',
     description: '导入导出与模板',
     icon: Settings2,
+  },
+  {
+    id: 'shortcuts',
+    label: '快捷键',
+    description: '查看与修改按键',
+    icon: Keyboard,
   },
   {
     id: 'data',
@@ -176,6 +183,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </SettingsSection>
             </div>
           )}
+
+          {activeTab === 'shortcuts' && <SettingsShortcutsPanel />}
 
           {activeTab === 'data' && <DataSafetyPanel />}
 

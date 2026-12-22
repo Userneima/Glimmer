@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 
 import { t } from '../../i18n';
+import { withShortcut, type ShortcutId } from '../../utils/shortcuts';
+import { useShortcuts } from '../../hooks/useShortcuts';
 import { formatEditedStamp } from '../../utils/date';
 import { indentEditorSelection, outdentEditorSelection } from '../../utils/editorIndentation';
 
@@ -145,6 +147,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, isActive = false
 };
 
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount, editedAt }) => {
+  useShortcuts();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [isStuck, setIsStuck] = useState(false);
 
@@ -237,10 +240,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
       <div className="glimmer-content-column editor-toolbar-inner">
         <div className="editor-toolbar-tools" role="toolbar" aria-label={t('Formatting')}>
           <div className="editor-toolbar-group">
-            <ToolbarButton onClick={() => editor.chain().focus().undo().run()} title={t('Undo')}>
+            <ToolbarButton onClick={() => editor.chain().focus().undo().run()} title={withShortcut(t('Undo'), 'undo')}>
               <Undo size={16} strokeWidth={1.75} />
             </ToolbarButton>
-            <ToolbarButton onClick={() => editor.chain().focus().redo().run()} title={t('Redo')}>
+            <ToolbarButton onClick={() => editor.chain().focus().redo().run()} title={withShortcut(t('Redo'), 'redo')}>
               <Redo size={16} strokeWidth={1.75} />
             </ToolbarButton>
           </div>
@@ -251,7 +254,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
                 key={level}
                 onClick={() => editor.chain().focus().toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()}
                 isActive={editor.isActive('heading', { level })}
-                title={t(`Heading ${level}`)}
+                title={withShortcut(t(`Heading ${level}`), `heading${level}` as ShortcutId)}
               >
                 {renderHeadingIcon(level)}
               </ToolbarButton>
@@ -262,14 +265,14 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleBulletList().run()}
               isActive={editor.isActive('bulletList')}
-              title={t('Bullet List')}
+              title={withShortcut(t('Bullet List'), 'bulletList')}
             >
               <List size={16} strokeWidth={1.75} />
             </ToolbarButton>
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleOrderedList().run()}
               isActive={editor.isActive('orderedList')}
-              title={t('Ordered List')}
+              title={withShortcut(t('Ordered List'), 'orderedList')}
             >
               <ListOrdered size={16} strokeWidth={1.75} />
             </ToolbarButton>
@@ -297,14 +300,14 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleTaskList().run()}
               isActive={editor.isActive('taskList')}
-              title={t('Task List')}
+              title={withShortcut(t('Task List'), 'taskList')}
             >
               <CheckSquare size={16} strokeWidth={1.75} />
             </ToolbarButton>
-            <ToolbarButton onClick={() => indentEditorSelection(editor)} title={t('Indent')}>
+            <ToolbarButton onClick={() => indentEditorSelection(editor)} title={withShortcut(t('Indent'), 'indent')}>
               <Indent size={16} strokeWidth={1.75} />
             </ToolbarButton>
-            <ToolbarButton onClick={() => outdentEditorSelection(editor)} title={t('Outdent')}>
+            <ToolbarButton onClick={() => outdentEditorSelection(editor)} title={withShortcut(t('Outdent'), 'outdent')}>
               <Outdent size={16} strokeWidth={1.75} />
             </ToolbarButton>
           </div>
@@ -313,7 +316,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
               isActive={editor.isActive('blockquote')}
-              title={t('Quote')}
+              title={withShortcut(t('Quote'), 'quote')}
             >
               <Quote size={16} strokeWidth={1.75} />
             </ToolbarButton>

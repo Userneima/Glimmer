@@ -1,7 +1,12 @@
 import { Extension, type Editor } from '@tiptap/core';
 import type { EditorState } from 'prosemirror-state';
 import type { InkPair } from '../../utils/inkColor';
-import { findTextColor, type TextColor } from '../../utils/textColorSettings';
+import {
+  findTextColor,
+  getDefaultTextColor,
+  isColorAutoBoldEnabled,
+  type TextColor,
+} from '../../utils/textColorSettings';
 
 // Remembers on the colour span that its bold came from colouring, not from the writer.
 // Two things depend on it: recolouring text whose bold was removed must not bring
@@ -94,4 +99,40 @@ export const readTextColor = ({ doc, schema, selection, storedMarks }: EditorSta
     hasColor,
     color: found.size === 1 ? [...found][0] : undefined,
   };
+};
+
+/**
+ * Default colour on, or back to plain text when the whole selection already has
+ * it. With only a caret it applies to what is typed next, the way bold does.
+ */
+export const toggleDefaultColor = (editor: Editor): boolean => {
+  const ink = getDefaultTextColor();
+  const autoBold = isColorAutoBoldEnabled();
+  const { state } = editor;
+  const { isColorable, color } = readTextColor(state);
+  if (!isColorable) return false;
+
+  const isOn = color?.id === ink.id;
+  if (!state.selection.empty) {
+    return isOn ? clearTextColor(editor) : applyTextColor(editor, ink, autoBold);
+  }
+
+  const { textStyle, bold } = state.schema.marks;
+  let marks = state.storedMarks ?? state.selection.$from.marks();
+  const existing = textStyle.isInSet(marks)?.attrs;
+  if (isOn) {
+    marks = textStyle.removeFromSet(marks);
+    if (existing?.autoBold) marks = bold.removeFromSet(marks);
+  } else {
+    const addBold = autoBold && !existing?.autoBold && !bold.isInSet(marks);
+    if (addBold) marks = bold.create().addToSet(marks);
+    marks = textStyle.create({
+      ...existing,
+      color: ink.light,
+      darkInk: ink.dark,
+      autoBold: addBold || existing?.autoBold || null,
+    }).addToSet(marks);
+  }
+  editor.view.dispatch(state.tr.setStoredMarks(marks));
+  return true;
 };
