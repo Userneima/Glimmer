@@ -6,7 +6,7 @@
 
 - `Editor.tsx` 是 Tiptap 编辑器主体。
 - `EditorToolbar.tsx` 是吸顶的细条工具栏（右侧带字数和编辑时间），窄屏横滑；触屏点按要区分点和滑。
-- `TextBubbleMenu.tsx` 是选中文本时的上下文操作。表格气泡菜单已于 2026-09-22 下线。
+- `TextBubbleMenu.tsx` 是选中文本时的上下文操作，文字颜色直接排在里面，上色和清除的规则在 `textColor.ts`。表格气泡菜单已于 2026-09-22 下线。
 - `TaskCarryoverPrompt.tsx` 负责跨日任务结转提示。
 
 ## 边界

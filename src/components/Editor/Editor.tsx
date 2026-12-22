@@ -19,6 +19,7 @@ import { Color } from '@tiptap/extension-color';
 import { AdaptiveInk } from './AdaptiveInk';
 import { EditorToolbar } from './EditorToolbar';
 import { TextBubbleMenu } from './TextBubbleMenu';
+import { TextColorBehavior } from './textColor';
 import { isLikelyMarkdown, isPlainTextHtml, markdownToHtml } from '../../utils/markdown';
 import { indentEditorSelection, outdentEditorSelection } from '../../utils/editorIndentation';
 import { createTaskItemNodeView } from './taskItemMark';
@@ -330,6 +331,7 @@ export const Editor: React.FC<EditorProps> = ({
     TextStyle,
     Color,
     AdaptiveInk,
+    TextColorBehavior,
   ], [CustomTaskItem]);
 
   const editor: TiptapEditor | null = useEditor({

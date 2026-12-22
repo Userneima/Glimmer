@@ -1,10 +1,14 @@
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { Editor } from '@tiptap/react';
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code, Palette, Link as LinkIcon, RotateCcw } from 'lucide-react';
+import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code, Link as LinkIcon, RotateCcw, Ban } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
-import { ColorPicker, type ColorPickerAnchor } from '../UI/ColorPicker';
 import { t } from '../../i18n';
-import { adaptInk } from '../../utils/inkColor';
+import {
+  TEXT_COLORS,
+  isColorAutoBoldEnabled,
+  type TextColor,
+} from '../../utils/textColorSettings';
+import { applyTextColor, clearTextColor, readTextColor } from './textColor';
 
 interface TextBubbleMenuProps {
   editor: Editor;
@@ -13,6 +17,42 @@ interface TextBubbleMenuProps {
 type MenuPosition = {
   top: number;
   left: number;
+  /** Which edge of the menu `top` refers to. */
+  side: 'above' | 'below';
+  /** False once what it acts on has scrolled out of the writing area. */
+  isInView: boolean;
+};
+
+const GAP = 8;
+
+type Bounds = { top: number; bottom: number; left: number; right: number };
+
+// The part of the window the writing area shows: beside the sidebar, under the toolbar.
+const visibleBounds = (editorDom: HTMLElement): Bounds => {
+  const scroller = editorDom.closest('[data-editor-scroll]');
+  const area = scroller?.getBoundingClientRect();
+  const toolbar = scroller?.querySelector('.editor-toolbar')?.getBoundingClientRect();
+  return {
+    top: Math.max(0, area?.top ?? 0, toolbar?.bottom ?? 0),
+    bottom: Math.min(window.innerHeight, area?.bottom ?? window.innerHeight),
+    left: Math.max(0, area?.left ?? 0),
+    right: Math.min(window.innerWidth, area?.right ?? window.innerWidth),
+  };
+};
+
+// Never on top of what it acts on: above it, below when there is no room, and
+// only for a selection taller than the writing area pinned to its top edge.
+const placeMenu = (target: DOMRect, bounds: Bounds, menu: { width: number; height: number }): MenuPosition => {
+  const half = menu.width / 2 + GAP;
+  const left = Math.max(bounds.left + half, Math.min(bounds.right - half, target.left + target.width / 2));
+  const isInView = target.bottom > bounds.top && target.top < bounds.bottom;
+  if (target.top - GAP - menu.height >= bounds.top) {
+    return { top: target.top - GAP, left, side: 'above', isInView };
+  }
+  if (target.bottom + GAP + menu.height <= bounds.bottom) {
+    return { top: target.bottom + GAP, left, side: 'below', isInView };
+  }
+  return { top: bounds.top + GAP, left, side: 'below', isInView };
 };
 
 type ImageAttrs = {
@@ -43,8 +83,13 @@ const BubbleButton: React.FC<BubbleButtonProps> = ({ onMouseDown, isActive, titl
     title={title}
     {...rest}
     className={`p-2 rounded-apple-sm transition-all duration-200 active:scale-95 ${
-      isActive ? 'bg-accent-100 text-accent-600' : 'text-primary-600 hover:bg-primary-100'
+      isActive ? '' : 'text-primary-600 hover:bg-primary-100'
     }`}
+    style={isActive ? {
+      color: 'var(--aurora-accent)',
+      backgroundColor: 'color-mix(in srgb, var(--aurora-accent) 18%, transparent)',
+    } : undefined}
+    aria-pressed={isActive}
   >
     {children}
   </button>
@@ -59,54 +104,38 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [isImageMode, setIsImageMode] = useState(false);
   const [imageWidthPercent, setImageWidthPercent] = useState(100);
-  const [position, setPosition] = useState<MenuPosition>({ top: 0, left: 0 });
-  const [showColorPicker, setShowColorPicker] = useState(false);
-  const [colorAnchor, setColorAnchor] = useState<ColorPickerAnchor | null>(null);
-  const [currentColor, setCurrentColor] = useState<string | null>(null);
-  
-  // 保存选区状态
-  const savedSelectionRef = useRef<{ from: number; to: number } | null>(null);
-  const menuMouseDownRef = useRef(false);
+  const [position, setPosition] = useState<MenuPosition>({ top: 0, left: 0, side: 'above', isInView: true });
 
-  /** Returns false when the saved selection was unusable and nothing ran. */
-  const restoreSelectionAndRun = useCallback((action: () => void): boolean => {
-    try {
-      const savedSelection = savedSelectionRef.current;
-      if (savedSelection) {
-        const maxPosition = editor.state.doc.content.size;
-        if (
-          savedSelection.from < 0 ||
-          savedSelection.to < savedSelection.from ||
-          savedSelection.from > maxPosition
-        ) {
-          savedSelectionRef.current = null;
-          return false;
-        }
+  const menuRef = useRef<HTMLDivElement>(null);
+  const isDraggingRef = useRef(false);
+  const targetRectRef = useRef<DOMRect | null>(null);
+  // From press to release on the menu itself: it must not move or close under the
+  // pointer. Safari takes the focus out of the text without giving it to the slider.
+  const isPressingMenuRef = useRef(false);
 
-        editor
-          .chain()
-          .focus()
-          .setTextSelection({
-            from: savedSelection.from,
-            to: Math.min(savedSelection.to, maxPosition),
-          })
-          .run();
-      }
-
-      action();
-      return true;
-    } catch (err) {
-      console.warn('Failed to restore editor selection', err);
-      savedSelectionRef.current = null;
-      return false;
-    }
+  // The menu's size is only known once it is on screen, so it is placed again
+  // before paint whenever it appears or switches between text and image.
+  const placeAt = useCallback((target: DOMRect) => {
+    if (isPressingMenuRef.current) return;
+    targetRectRef.current = target;
+    const menu = menuRef.current;
+    setPosition(placeMenu(target, visibleBounds(editor.view.dom), {
+      width: menu?.offsetWidth ?? 0,
+      height: menu?.offsetHeight ?? 0,
+    }));
   }, [editor]);
+
+  useLayoutEffect(() => {
+    if (isVisible && targetRectRef.current) placeAt(targetRectRef.current);
+  }, [isVisible, isImageMode, placeAt]);
 
   const updateMenuState = useCallback(() => {
     try {
       const { selection } = editor.state;
+      const isInUse = editor.isFocused || isPressingMenuRef.current;
 
-      if (editor.isActive('table')) {
+      // Out of the way until the drag ends: it would run into it.
+      if (isDraggingRef.current || !isInUse || editor.isActive('table')) {
         setIsVisible(false);
         return;
       }
@@ -128,10 +157,8 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
 
           if (imgEl) {
             const rect = imgEl.getBoundingClientRect();
-            const top = rect.top + window.scrollY - 44;
-            const left = rect.left + window.scrollX + rect.width / 2;
             setImageWidthPercent(parseImageWidthPercent(imgEl.getAttribute('style')));
-            setPosition({ top, left });
+            placeAt(rect);
             setIsImageMode(true);
             setIsVisible(true);
             return;
@@ -143,7 +170,7 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
 
       setIsImageMode(false);
 
-      if (selection.empty || !editor.isFocused) {
+      if (selection.empty) {
         setIsVisible(false);
         return;
       }
@@ -162,40 +189,61 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
         return;
       }
 
-      const top = rect.top + window.scrollY - 52;
-      const left = rect.left + window.scrollX + rect.width / 2;
-
-      setPosition({ top, left });
+      placeAt(rect);
       setIsVisible(true);
     } catch (err) {
       console.warn('Failed to update editor bubble menu', err);
       setIsVisible(false);
     }
-  }, [editor]);
+  }, [editor, placeAt]);
 
   useEffect(() => {
     const handleUpdate = () => {
       requestAnimationFrame(updateMenuState);
     };
 
-    const handleBlur = () => {
-      if (menuMouseDownRef.current) {
-        window.setTimeout(() => {
-          menuMouseDownRef.current = false;
-          updateMenuState();
-        }, 0);
-        return;
-      }
-
-      setIsVisible(false);
+    // Only follows what is already open: scrolling the diary list must not bring
+    // back a menu that closed when the focus left the text.
+    const handleViewportChange = () => {
+      if (menuRef.current) handleUpdate();
     };
 
+    const handleBlur = () => {
+      if (!isPressingMenuRef.current) setIsVisible(false);
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('.ProseMirror')) return;
+      isDraggingRef.current = true;
+    };
+    const handlePointerEnd = () => {
+      if (isPressingMenuRef.current) {
+        isPressingMenuRef.current = false;
+        if (!editor.isFocused) editor.commands.focus(undefined, { scrollIntoView: false });
+      } else if (!isDraggingRef.current) {
+        return;
+      }
+      isDraggingRef.current = false;
+      handleUpdate();
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown, true);
+    window.addEventListener('pointerup', handlePointerEnd, true);
+    window.addEventListener('pointercancel', handlePointerEnd, true);
+    // Capture: the writing area scrolls inside its own container.
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
     editor.on('selectionUpdate', handleUpdate);
     editor.on('transaction', handleUpdate);
     editor.on('focus', handleUpdate);
     editor.on('blur', handleBlur);
 
     return () => {
+      window.removeEventListener('pointerdown', handlePointerDown, true);
+      window.removeEventListener('pointerup', handlePointerEnd, true);
+      window.removeEventListener('pointercancel', handlePointerEnd, true);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
       editor.off('selectionUpdate', handleUpdate);
       editor.off('transaction', handleUpdate);
       editor.off('focus', handleUpdate);
@@ -243,82 +291,35 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
     setImageWidth(`${nextWidth}%`);
   }, [setImageWidth]);
 
-  const closeColorPicker = useCallback(() => {
-    setShowColorPicker(false);
-    savedSelectionRef.current = null;
-  }, []);
+  const { color: activeColor, hasColor } = readTextColor(editor.state);
 
-  // Whatever he picks is stored as a pair, so the same run of text stays
-  // readable after he switches theme. The inline colour is the light-mode half.
-  const applyColor = useCallback((color: string) => {
-    const ink = adaptInk(color) ?? { light: color, dark: color };
-    const applied = restoreSelectionAndRun(() => editor
-      .chain()
-      .focus()
-      .setMark('textStyle', { color: ink.light, darkInk: ink.dark })
-      .run());
-    if (applied) {
-      setCurrentColor(isDarkTheme() ? ink.dark : ink.light);
-    }
-  }, [editor, restoreSelectionAndRun]);
-
-  const clearColor = useCallback(() => {
-    // Drops the whole textStyle mark: colour and its dark twin are the only
-    // things on it, and unsetting them one by one leaves an empty span behind.
-    const cleared = restoreSelectionAndRun(() => editor
-      .chain()
-      .focus()
-      .unsetMark('textStyle')
-      .run());
-    if (cleared) {
-      setCurrentColor(null);
-    }
-  }, [editor, restoreSelectionAndRun]);
-
-  const handleColorMouseDown = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    if (showColorPicker) {
-      closeColorPicker();
-      return;
-    }
-    const { from, to } = editor.state.selection;
-    savedSelectionRef.current = { from, to };
-    const rect = event.currentTarget.getBoundingClientRect();
-    setColorAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left + rect.width / 2 });
-    // Show the half he is actually looking at, or the picker would tick a
-    // swatch that does not match the text on screen.
-    const textStyle = editor.getAttributes('textStyle');
-    const activeColor = isDarkTheme()
-      ? textStyle?.darkInk ?? textStyle?.color
-      : textStyle?.color;
-    setCurrentColor(typeof activeColor === 'string' ? activeColor : null);
-    setShowColorPicker(true);
-  }, [closeColorPicker, editor, showColorPicker]);
-
-  const colorPickerNode = showColorPicker && colorAnchor ? (
-    <ColorPicker
-      anchor={colorAnchor}
-      currentColor={currentColor}
-      onColorSelect={applyColor}
-      onClearColor={clearColor}
-      onClose={closeColorPicker}
-    />
-  ) : null;
+  const pickColor = (color: TextColor) => {
+    // Pressing the colour the text already has takes it off, like Bold does.
+    if (activeColor?.id === color.id) clearTextColor(editor);
+    else applyTextColor(editor, color, isColorAutoBoldEnabled());
+  };
 
   return (
     <>
       {isVisible && (
         <div
-          className="glimmer-panel fixed z-50 -translate-x-1/2 backdrop-blur-apple border rounded-apple-lg shadow-apple-lg p-1.5 flex items-center gap-1"
-          style={{ top: `${position.top}px`, left: `${position.left}px` }}
-          onMouseDownCapture={() => {
-            menuMouseDownRef.current = true;
+          ref={menuRef}
+          data-text-menu=""
+          className="glimmer-panel fixed z-50 w-max backdrop-blur-apple border rounded-apple-lg shadow-apple-lg p-1.5"
+          style={{
+            top: `${position.top}px`,
+            left: `${position.left}px`,
+            transform: `translate(-50%, ${position.side === 'above' ? '-100%' : '0'})`,
+            visibility: position.isInView ? undefined : 'hidden',
+          }}
+          onPointerDownCapture={() => {
+            isPressingMenuRef.current = true;
           }}
         >
           {isImageMode ? (
             // Image sizing controls
             <div className="flex items-center gap-2 px-2 py-1">
-              <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--aurora-secondary)' }}>
+              <span className="w-9 text-right text-xs font-medium tabular-nums" style={{ color: 'var(--aurora-secondary)' }}>
                 {imageWidthPercent}%
               </span>
               <input
@@ -345,62 +346,96 @@ export const TextBubbleMenu: React.FC<TextBubbleMenuProps> = ({ editor }) => {
           ) : (
             // Text formatting controls
             <>
-              <BubbleButton
-                onMouseDown={handleAction(() => editor.chain().focus().toggleBold().run())}
-                isActive={editor.isActive('bold')}
-                title={t('Bold')}
+              <div className="flex items-center justify-between">
+                <BubbleButton
+                  onMouseDown={handleAction(() => editor.chain().focus().toggleBold().run())}
+                  isActive={editor.isActive('bold')}
+                  title={t('Bold')}
+                >
+                  <Bold size={16} strokeWidth={1.75} />
+                </BubbleButton>
+                <BubbleButton
+                  onMouseDown={handleAction(() => editor.chain().focus().toggleItalic().run())}
+                  isActive={editor.isActive('italic')}
+                  title={t('Italic')}
+                >
+                  <Italic size={16} strokeWidth={1.75} />
+                </BubbleButton>
+                <BubbleButton
+                  onMouseDown={handleAction(() => editor.chain().focus().toggleUnderline().run())}
+                  isActive={editor.isActive('underline')}
+                  title={t('Underline')}
+                >
+                  <UnderlineIcon size={16} strokeWidth={1.75} />
+                </BubbleButton>
+                <BubbleButton
+                  onMouseDown={handleAction(() => editor.chain().focus().toggleStrike().run())}
+                  isActive={editor.isActive('strike')}
+                  title={t('Strikethrough')}
+                >
+                  <Strikethrough size={16} strokeWidth={1.75} />
+                </BubbleButton>
+                <BubbleButton
+                  onMouseDown={handleAction(() => editor.chain().focus().toggleCode().run())}
+                  isActive={editor.isActive('code')}
+                  title={t('Code')}
+                >
+                  <Code size={16} strokeWidth={1.75} />
+                </BubbleButton>
+                <BubbleButton
+                  onMouseDown={handleAction(addLink)}
+                  isActive={editor.isActive('link')}
+                  title={t('Add Link')}
+                >
+                  <LinkIcon size={16} strokeWidth={1.75} />
+                </BubbleButton>
+              </div>
+              <div
+                className="mt-1 flex items-center border-t pt-1"
+                style={{ borderColor: 'var(--glimmer-border)' }}
               >
-                <Bold size={16} strokeWidth={1.75} />
-              </BubbleButton>
-              <BubbleButton
-                onMouseDown={handleAction(() => editor.chain().focus().toggleItalic().run())}
-                isActive={editor.isActive('italic')}
-                title={t('Italic')}
-              >
-                <Italic size={16} strokeWidth={1.75} />
-              </BubbleButton>
-              <BubbleButton
-                onMouseDown={handleAction(() => editor.chain().focus().toggleUnderline().run())}
-                isActive={editor.isActive('underline')}
-                title={t('Underline')}
-              >
-                <UnderlineIcon size={16} strokeWidth={1.75} />
-              </BubbleButton>
-              <BubbleButton
-                onMouseDown={handleAction(() => editor.chain().focus().toggleStrike().run())}
-                isActive={editor.isActive('strike')}
-                title={t('Strikethrough')}
-              >
-                <Strikethrough size={16} strokeWidth={1.75} />
-              </BubbleButton>
-              <BubbleButton
-                onMouseDown={handleAction(() => editor.chain().focus().toggleCode().run())}
-                isActive={editor.isActive('code')}
-                title={t('Code')}
-              >
-                <Code size={16} strokeWidth={1.75} />
-              </BubbleButton>
-              <BubbleButton
-                onMouseDown={handleAction(addLink)}
-                isActive={editor.isActive('link')}
-                title={t('Add Link')}
-              >
-                <LinkIcon size={16} strokeWidth={1.75} />
-              </BubbleButton>
-              <BubbleButton
-                onMouseDown={handleColorMouseDown}
-                isActive={showColorPicker}
-                title={t('Text Color')}
-                data-color-trigger=""
-              >
-                <Palette size={16} strokeWidth={1.75} />
-              </BubbleButton>
+                {TEXT_COLORS.map((color) => {
+                  const isActive = activeColor?.id === color.id;
+                  return (
+                    <button
+                      key={color.id}
+                      type="button"
+                      title={color.name}
+                      aria-label={color.name}
+                      aria-pressed={isActive}
+                      onMouseDown={handleAction(() => pickColor(color))}
+                      className="group relative flex h-8 w-7 items-center justify-center"
+                    >
+                      <span
+                        className="h-4 w-4 rounded-full transition-transform duration-150 group-hover:scale-125"
+                        style={{
+                          backgroundColor: isDarkTheme() ? color.dark : color.light,
+                          boxShadow: isActive
+                            ? '0 0 0 2px var(--glimmer-surface-strong), 0 0 0 4px var(--aurora-accent)'
+                            : undefined,
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+                <span className="mx-1 h-4 w-px" style={{ backgroundColor: 'var(--glimmer-border)' }} />
+                <button
+                  type="button"
+                  aria-disabled={!hasColor}
+                  title={t('Clear Color')}
+                  aria-label={t('Clear Color')}
+                  onMouseDown={handleAction(() => { if (hasColor) clearTextColor(editor); })}
+                  className={`flex h-8 w-7 items-center justify-center rounded-apple-sm text-primary-600 ${
+                    hasColor ? 'hover:bg-primary-100' : 'cursor-default opacity-35'
+                  }`}
+                >
+                  <Ban size={15} strokeWidth={1.75} />
+                </button>
+              </div>
             </>
           )}
         </div>
       )}
-
-      {colorPickerNode}
     </>
   );
 };

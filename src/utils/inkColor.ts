@@ -154,6 +154,13 @@ const fitToSurface = (rgb: Rgb, surface: Rgb, direction: 'darker' | 'lighter') =
   return hslToRgb({ ...hsl, l: lightness });
 };
 
+// Colours come back from stored HTML as `rgb(...)`, so a string compare is not enough.
+export const isSameColor = (a: string, b: string) => {
+  const first = parseColor(a);
+  const second = parseColor(b);
+  return Boolean(first && second) && toHex(first!) === toHex(second!);
+};
+
 export type InkPair = {
   light: string;
   dark: string;

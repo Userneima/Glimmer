@@ -33,7 +33,7 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   {
     id: 'appearance',
     label: '外观',
-    description: '主题与字号',
+    description: '主题、字号与标色',
     icon: Palette,
   },
   {

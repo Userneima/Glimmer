@@ -24,7 +24,7 @@ Glimmer 现在已经不是早期 demo，而是一个本地优先、可选接入 
 - **Apple 提醒事项**：整条链路下线，含 Swift EventKit 桥（342 行）与 Rust 侧五个命令（约 300 行）、`useAppleReminders`、`remindersBridge`、`ExternalTaskLink` 类型、任务面板里的提醒区块、云端 `apple_reminders` 读写。它代码层完整但从未有一条真的写进过提醒事项。
 - **长期想法 / 线索工作台**：面板、抽屉、回跳组件、`useLongTermIdeas`、类型与本地/云端读写全部删除。日记与任务之外不再有第三个「想法存放处」。
 - **表格气泡菜单**：`TableBubbleMenu.tsx`（294 行）删除，连带 `Ctrl+A` 在表格内的层级选择逻辑、单元格/表头的对齐属性扩展。见上一条表格说明。
-- **取色器瘦身**：`ColorPicker.tsx` 609 → 280 行。自建 HSV 色盘、色相条、十六进制输入框、长按删除手势全部去掉，换成两排预设色 + 最近用过 + 系统原生 `<input type="color">`。
+- **取色器瘦身**（2026-12-22 已整个换掉，见「设置」一节）：`ColorPicker.tsx` 609 → 280 行。自建 HSV 色盘、色相条、十六进制输入框、长按删除手势全部去掉，换成两排预设色 + 最近用过 + 系统原生 `<input type="color">`。
 - **独立任务系统（2026-09-24）**：任务面板、新建任务弹窗、重复任务规则、任务与正文的完成状态双向同步、编辑器上方的「AI 识别待办」横条（含 Rust 侧 `extract_diary_tasks` 命令）全部删除。删之前本机只有 19 条任务，全部已完成，最后一条在 2026-04-15。本地存储里的旧任务数据没删，仍会进备份和 JSON 导出；云端 `tasks` 表和同步队列里对 task 的处理也保留，只为让旧队列能排空。
 - **桌面版 agent 浮窗（2026-10-28）**：右下角的 agent 按钮和浮窗不再显示（`AppLayout.tsx` 不再挂载 `AgentPanel`）。它是另一个项目「工作台」（`~/worklog-data`）的操作面板，只读写工作台、碰不到日记，工作台的每日跑批 2026-09-21 后已经停了。组件 `src/components/Agent/AgentPanel.tsx` 和 Rust 侧 `agent_chat` / `agent_daily` / `agent_timeflow` / `agent_stop` 命令保留，重新挂上就能用。产品今后由 Claude 在外部操作日记，见 `PRODUCT_BRIEF.md` 的「产品分工」。
 - **标题比例调节（2026-09-24）**：工具栏的「标题样式」弹层和 `editorHeadingSettings.ts` 删除，标题固定用 `index.css` 里的默认大小。
@@ -79,6 +79,8 @@ Glimmer 现在已经不是早期 demo，而是一个本地优先、可选接入 
 ### 设置（2026-11-27）
 - 五个页签：外观、常规、数据安全、账号、关于，默认停在常规；`SettingsModal.tsx` 只做导航和常规页签，各页签面板在 `Settings*Panel.tsx`。
 - 外观：主题三选一（跟随时间 / 浅色 / 深色）。跟随时间在 6:00–18:00 用浅色，其余时间深色（`src/hooks/useAutoTimeTheme.ts`，每分钟对一次表）；手动选了明暗就固定不变，侧栏的明暗按钮同样按手动处理。正文字号三档 14 / 16 / 18px，只改日记正文（`src/hooks/useEditorFontSize.ts` 写 `--editor-font-size`），触摸设备上最小保持 16px，避免输入时自动放大。
+- 文字颜色只有一层（2026-12-22）：选中文字的工具条第二行直接是九个颜色点，点一下上色、再点一下去掉，工具条不关；末尾是清除。独立调色板、系统取色器和「最近用过」都去掉了，旧的 `diary_saved_colors` 不再读写。颜色表在 `src/utils/textColorSettings.ts`，浅色和深色各一套，色点和文字颜色完全一致；以前上的颜色不改。
+- 文字变色时自动加粗（2026-12-22）：默认开，在外观页签里关，存在 `glimmer-color-auto-bold`。上色和加粗是同一步，撤销一次都回去；点 B 取消后再换颜色不会重新加粗；清除颜色时，只去掉上色带来的加粗，原来就是粗体的保留。靠颜色 span 上的 `data-auto-bold` 区分，逻辑在 `src/components/Editor/textColor.ts`。
 - 主题和字号存在 `glimmer-theme-mode`、`glimmer-editor-font-size` 里，桌面版和日记走同一条数据文件存取（`src/utils/uiSetting.ts`、`desktopStore.ts` 的前缀名单），网页版用 localStorage。这条落盘路径还没在打包版上实测，打包版验证前不要把「一定写进数据文件」当成已确认的事实。
 - 常规：导入、导出、编辑模板；「手动同步」移到了账号页签。
 - 账号：「同步状态」显示上次同步成功时间、当前队列里的待同步条数和最近一条同步错误，未登录时不显示；手动同步按钮在这里，队列为空时也能点，先重试队列再从云端拉一次最新内容。
