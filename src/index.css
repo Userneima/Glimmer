@@ -1002,6 +1002,46 @@ input, textarea, select {
   color: var(--aurora-secondary);
 }
 
+/* 右边一列：「今日计划」勾了几条。数字等宽、右对齐，上下各行对得齐；全做完只剩一个淡勾。 */
+.diary-row-progress {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 30px;
+  height: 22px;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--aurora-accent);
+}
+
+.diary-row-progress.is-done {
+  color: var(--aurora-muted);
+  opacity: 0.75;
+}
+
+/* 浅色底上蓝字偏轻，往正文色里压一点；深色保持原来的蓝。 */
+:root:not([data-theme="dark"]) .diary-row-progress:not(.is-done) {
+  color: color-mix(in srgb, var(--aurora-accent) 80%, var(--aurora-primary));
+}
+
+/* 悬停时右边浮出移动、删除：盖在完成数上（只是看不见，读屏照样读得到），
+   名字只需再让出按钮比完成数多出来的那一点。触屏上没有这对按钮，完成数一直在。 */
+@media (hover: hover) {
+  .glimmer-diary-row:hover .diary-row-progress,
+  .glimmer-diary-row:focus-visible .diary-row-progress,
+  .glimmer-diary-row:has(.diary-row-actions:focus-within) .diary-row-progress {
+    opacity: 0;
+  }
+
+  .glimmer-diary-row.has-progress:hover .diary-row-body > :first-child,
+  .glimmer-diary-row.has-progress:focus-visible .diary-row-body > :first-child,
+  .glimmer-diary-row.has-progress:has(.diary-row-actions:focus-within) .diary-row-body > :first-child {
+    padding-right: 18px;
+  }
+}
+
 /* 悬停时右边浮出移动、删除：名字先给它让出位置，省略号截在按钮前面，不被盖住。 */
 @media (hover: hover) {
   .glimmer-diary-row:hover .diary-row-body > :first-child,
@@ -1066,6 +1106,15 @@ input, textarea, select {
 
   .diary-row-body {
     padding-right: 28px;
+  }
+
+  /* 有完成数时它排在「⋯」左边，名字不用再额外让位。 */
+  .glimmer-diary-row.has-progress .diary-row-body {
+    padding-right: 0;
+  }
+
+  .diary-row-progress {
+    margin-right: 30px;
   }
 }
 

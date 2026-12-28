@@ -1,8 +1,9 @@
 import React from 'react';
-import { Folder, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Check, Folder, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { Diary } from '../../types';
 import { diaryDay, splitDiaryTitle, weekdayLabel } from '../../utils/date';
 import { getDiaryPreviewText } from '../../utils/diaryPreview';
+import { getPlanProgress } from '../../utils/planProgress';
 import { highlightTerms, searchSnippet, type TextSegment } from '../../utils/diarySearch';
 import { t } from '../../i18n';
 
@@ -26,7 +27,8 @@ interface DiaryRowProps {
   onMore: () => void;
 }
 
-// 一行日记：左边几号和星期，右边名字，一篇只占一行，一屏能扫完大半个月。
+// 一行日记：左边几号和星期，中间名字，右边「今日计划」勾了几条，一篇只占一行，一屏能扫完大半个月。
+// 计划全做完只留一个淡勾，还有没做完的写「6/7」并用强调色，往下一扫就挑得出落下的日子；没写计划的那格留空。
 // 正文预览他不看，平时不显示；搜索时才在名字下面补一行命中的那句。
 // 标题里的日期已经在日期栏里，名字只写日期后面那部分；没起名字的用正文开头代替名字。
 // 没写日期的笔记按创建那天放进日期栏，颜色调淡，表示这一天是推出来的。
@@ -40,6 +42,10 @@ export const DiaryRow: React.FC<DiaryRowProps> = ({
   // 搜的是标题里的日期（如 1228）：日期已经挪进日期栏，命中标记也打在日期栏上。
   const dateHit = titleDay !== null && terms.some((term) => /^\d+$/.test(term) && diary.title.trim().slice(0, 8).includes(term));
   const fullTitle = (diary.title || '').trim() || t('Untitled');
+  const progress = getPlanProgress(diary.content, diary.id);
+  const progressLabel = progress
+    ? t('Plan progress').replace('{done}', String(progress.done)).replace('{total}', String(progress.total))
+    : '';
   // 不分组时：今年写「12/28 周一」，往年写「25/12/28」，省掉星期，日期栏才放得下一行。
   const otherYear = !grouped && day.getFullYear() !== currentYear;
   const dayText = grouped
@@ -50,7 +56,7 @@ export const DiaryRow: React.FC<DiaryRowProps> = ({
     <div
       ref={rowRef}
       draggable
-      className={`glimmer-diary-row group ${isActive ? 'is-active' : ''}`}
+      className={`glimmer-diary-row group ${isActive ? 'is-active' : ''}${progress ? ' has-progress' : ''}`}
       onClick={onOpen}
       tabIndex={0}
       aria-current={isActive ? 'true' : undefined}
@@ -63,7 +69,7 @@ export const DiaryRow: React.FC<DiaryRowProps> = ({
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('application/x-diary-id', diary.id);
       }}
-      title={fullTitle}
+      title={progressLabel ? `${fullTitle} · ${progressLabel}` : fullTitle}
     >
       <div className={`diary-row-date${titleDay ? '' : ' is-inferred'}${grouped ? '' : ' is-full'}`}>
         <span className="diary-row-day">
@@ -88,6 +94,14 @@ export const DiaryRow: React.FC<DiaryRowProps> = ({
           <p className="diary-row-snippet"><Highlighted segments={snippet} /></p>
         )}
       </div>
+      {progress && (
+        <span className={`diary-row-progress${progress.done === progress.total ? ' is-done' : ''}`}>
+          {progress.done === progress.total
+            ? <Check size={14} strokeWidth={2.25} aria-hidden="true" />
+            : <span aria-hidden="true">{progress.done}/{progress.total}</span>}
+          <span className="sr-only">{progressLabel}</span>
+        </span>
+      )}
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onMore(); }}
