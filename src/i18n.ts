@@ -108,6 +108,8 @@ const translations: Record<string, string> = {
   'View selected day': '查看这一天',
   'New Diary': '新建日记',
   'New': '新建',
+  'Today': '今天',
+  'Open today\'s diary, or start it': '打开今天的日记，还没写就新建',
   'Show folders': '显示文件夹',
   'Cloud sync': '云同步',
   'Backfill a diary': '补写日记',

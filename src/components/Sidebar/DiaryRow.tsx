@@ -26,8 +26,9 @@ interface DiaryRowProps {
   onMore: () => void;
 }
 
-// 一行日记：左边日期栏（几号 + 星期），右边名字和两行正文预览。
-// 标题里的日期已经在日期栏里，名字只写日期后面那部分；没起名字的直接显示正文。
+// 一行日记：左边几号和星期，右边名字，一篇只占一行，一屏能扫完大半个月。
+// 正文预览他不看，平时不显示；搜索时才在名字下面补一行命中的那句。
+// 标题里的日期已经在日期栏里，名字只写日期后面那部分；没起名字的用正文开头代替名字。
 // 没写日期的笔记按创建那天放进日期栏，颜色调淡，表示这一天是推出来的。
 export const DiaryRow: React.FC<DiaryRowProps> = ({
   diary, isActive, terms, grouped, currentYear, rowRef, onOpen, onMove, onDelete, onMore,
@@ -35,10 +36,15 @@ export const DiaryRow: React.FC<DiaryRowProps> = ({
   const { day: titleDay, name } = splitDiaryTitle(diary.title);
   const day = titleDay ?? diaryDay(diary);
   const snippet = terms.length > 0 ? searchSnippet(diary, terms) : null;
-  const previewText = snippet ? '' : getDiaryPreviewText(diary.content, diary.id);
+  const previewText = name || snippet ? '' : getDiaryPreviewText(diary.content, diary.id);
   // 搜的是标题里的日期（如 1228）：日期已经挪进日期栏，命中标记也打在日期栏上。
   const dateHit = titleDay !== null && terms.some((term) => /^\d+$/.test(term) && diary.title.trim().slice(0, 8).includes(term));
   const fullTitle = (diary.title || '').trim() || t('Untitled');
+  // 不分组时：今年写「12/28 周一」，往年写「25/12/28」，省掉星期，日期栏才放得下一行。
+  const otherYear = !grouped && day.getFullYear() !== currentYear;
+  const dayText = grouped
+    ? String(day.getDate())
+    : `${otherYear ? `${String(day.getFullYear()).slice(2)}/` : ''}${day.getMonth() + 1}/${day.getDate()}`;
 
   return (
     <div
@@ -61,25 +67,26 @@ export const DiaryRow: React.FC<DiaryRowProps> = ({
     >
       <div className={`diary-row-date${titleDay ? '' : ' is-inferred'}${grouped ? '' : ' is-full'}`}>
         <span className="diary-row-day">
-          {dateHit
-            ? <mark className="search-hit">{grouped ? day.getDate() : `${day.getMonth() + 1}/${day.getDate()}`}</mark>
-            : grouped ? day.getDate() : `${day.getMonth() + 1}/${day.getDate()}`}
+          {dateHit ? <mark className="search-hit">{dayText}</mark> : dayText}
         </span>
-        <span className="diary-row-weekday">
-          {!grouped && day.getFullYear() !== currentYear
-            ? `${String(day.getFullYear()).slice(2)}·${weekdayLabel(day)}`
-            : weekdayLabel(day)}
-        </span>
+        {!otherYear && <span className="diary-row-weekday">{weekdayLabel(day)}</span>}
       </div>
       <div className="diary-row-body">
-        {name && (
+        {name ? (
           <h3 className="diary-row-name">
             {terms.length > 0 ? <Highlighted segments={highlightTerms(name, terms)} /> : name}
           </h3>
+        ) : (
+          <h3 className={`diary-row-name is-untitled ${snippet || previewText ? '' : 'is-empty'}`}>
+            {snippet
+              ? <Highlighted segments={snippet} />
+              : previewText || t('Nothing written yet')}
+          </h3>
         )}
-        <p className={`diary-row-preview ${snippet || previewText ? '' : 'is-empty'}`}>
-          {snippet ? <Highlighted segments={snippet} /> : previewText || t('Nothing written yet')}
-        </p>
+        {/* 没起名字的那一行已经换成命中的句子，不再重复一遍。 */}
+        {snippet && name && (
+          <p className="diary-row-snippet"><Highlighted segments={snippet} /></p>
+        )}
       </div>
       <button
         type="button"

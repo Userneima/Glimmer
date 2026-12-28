@@ -301,6 +301,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
     setSelectedFolderId(folderId);
   };
 
+  // 「今天」按钮：今天已经有日记就打开它，没有才新建。同一天要写第二篇用新建快捷键。
+  const handleOpenToday = () => {
+    const today = Date.now();
+    const existing = allDiaries.find((diary) => (
+      !isSystemDiary(diary) && isSameDay(diaryDay(diary).getTime(), today)
+    ));
+    if (!existing) {
+      handleCreateDiary();
+      return;
+    }
+    handleSelectDiary(existing.id);
+    setCurrentView('editor');
+  };
+
   useAppShortcuts({
     search: () => {
       // 马上画出来再给焦点：紧跟着打的字要进搜索框，不能落进正文。
@@ -570,13 +584,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
 
           {/* 中间日记列表 - 毛玻璃材质 */}
           {!isDiaryListCollapsed && (
-            <div className="w-80 flex-shrink-0">
+            <div className="w-[272px] flex-shrink-0">
               <DiaryList
                 diaries={visibleDiaries}
                 currentDiaryId={currentDiaryId}
                 onSelectDiary={handleOpenFromList}
                 onSearchStep={handleSearchStep}
                 onCreateDiary={handleCreateDiary}
+                onOpenToday={handleOpenToday}
                 onDeleteDiary={deleteDiary}
                 onMoveDiary={handleMoveDiary}
                 searchQuery={searchQuery}
@@ -848,6 +863,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                     }}
                     onSearchStep={handleSearchStep}
                     onCreateDiary={handleCreateDiary}
+                onOpenToday={handleOpenToday}
                     onDeleteDiary={deleteDiary}
                     onMoveDiary={handleMoveDiary}
                     searchQuery={searchQuery}

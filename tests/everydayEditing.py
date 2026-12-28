@@ -115,7 +115,7 @@ with sync_playwright() as playwright:
     # New diary: write straight away; Enter in the title goes to the text.
     page = open_app()
     page.fill(search, "跑步")
-    page.get_by_title("新建日记").first.click()
+    page.get_by_title("打开今天的日记，还没写就新建").first.click()
     page.wait_for_timeout(150)
     assert in_text(page) and caret_block(page) == ["paragraph", "", 0], caret_block(page)
     assert page.input_value(search) == ""
@@ -354,7 +354,7 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(250)
     assert in_view(page, ".ProseMirror .search-hit.is-current")
     page.get_by_label("打开日记列表").click()
-    page.get_by_title("新建日记").first.click()
+    page.get_by_title("打开今天的日记，还没写就新建").first.click()
     page.wait_for_timeout(250)
     assert in_text(page) and page.locator(".ProseMirror").is_visible()
 

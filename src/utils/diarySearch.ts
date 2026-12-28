@@ -39,8 +39,8 @@ export const highlightTerms = (text: string, terms: string[]): TextSegment[] => 
   return segments;
 };
 
-// 列表一行放得下二十来个字，前面留一点上下文，命中的词才会落在第一行里。
-const CONTEXT_BEFORE = 10;
+// 列表栏窄（一行十来个字），命中的词前面只留几个字，保证它落在第一行里看得见。
+const CONTEXT_BEFORE = 4;
 const SNIPPET_LENGTH = 100;
 
 /** 正文里命中的那一句，挑词最集中的一段；只有标题命中时返回 null。 */

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Calendar, CalendarPlus, Menu, FileText, ArrowUpDown, Check, X, Folder, Trash2 } from 'lucide-react';
+import { Search, Calendar, CalendarCheck, CalendarPlus, Menu, FileText, ArrowUpDown, Check, X, Folder, Trash2 } from 'lucide-react';
 import { TEMPLATE_DIARY_ID } from '../../types';
 import type { Diary, Folder as DiaryFolder } from '../../types';
 import {
@@ -15,7 +15,6 @@ import { DiaryRow } from './DiaryRow';
 import { MiniCalendar } from './MiniCalendar';
 import { Modal } from '../UI/Modal';
 import { Button } from '../UI/Button';
-import { isTauriRuntime } from '../../utils/desktopStore';
 import { withShortcut } from '../../utils/shortcuts';
 import { useShortcuts } from '../../hooks/useShortcuts';
 import { t } from '../../i18n';
@@ -40,6 +39,8 @@ interface DiaryListProps {
   /** 在打开的这篇里跳到下一处 / 上一处命中。 */
   onSearchStep: (to: 'next' | 'previous') => void;
   onCreateDiary: (day?: number) => void;
+  /** 顶部「今天」：打开今天的日记，还没写就新建。 */
+  onOpenToday: () => void;
   onDeleteDiary: (id: string) => void;
   onMoveDiary: (diaryId: string, folderId: string | null) => void;
   searchQuery: string;
@@ -56,6 +57,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   onSelectDiary,
   onSearchStep,
   onCreateDiary,
+  onOpenToday,
   onDeleteDiary,
   onMoveDiary,
   searchQuery,
@@ -347,12 +349,12 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onCreateDiary()}
+              onClick={onOpenToday}
               className="glimmer-accent-button flex h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg pl-2 pr-2.5 text-[13px] font-medium shadow-sm transition-all duration-200 active:scale-95"
-              title={isTauriRuntime() ? withShortcut(t('New Diary'), 'newDiary') : t('New Diary')}
+              title={t('Open today\'s diary, or start it')}
             >
-              <Plus size={15} strokeWidth={2.2} />
-              {t('New')}
+              <CalendarCheck size={15} strokeWidth={2} />
+              {t('Today')}
             </button>
 
             {isBackfillOpen && (
@@ -368,7 +370,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
                       setIsBackfillOpen(false);
                     }
                   }}
-                  className="absolute right-0 top-full z-[61] mt-2 w-[264px] rounded-xl border p-3 shadow-lg"
+                  className="absolute right-0 top-full z-[61] mt-2 w-[248px] rounded-xl border p-3 shadow-lg"
                   style={{ borderColor: 'var(--glimmer-border)', background: 'linear-gradient(var(--glimmer-surface-strong), var(--glimmer-surface-strong)), var(--glimmer-editor-surface)' }}
                 >
                   <p className="text-sm font-semibold" style={{ color: 'var(--aurora-primary)' }}>
@@ -467,7 +469,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
                         const next = event.relatedTarget;
                         if (next instanceof Node && !event.currentTarget.contains(next) && next !== sortButtonRef.current) setIsSortMenuOpen(false);
                       }}
-                      className="absolute right-0 top-full z-[61] mt-2 w-max max-w-[264px] rounded-xl border p-1 shadow-lg"
+                      className="absolute right-0 top-full z-[61] mt-2 w-max max-w-[248px] rounded-xl border p-1 shadow-lg"
                       style={{ borderColor: 'var(--glimmer-border)', background: 'linear-gradient(var(--glimmer-surface-strong), var(--glimmer-surface-strong)), var(--glimmer-editor-surface)' }}
                     >
                       {DIARY_SORT_MODES.map((mode) => {
@@ -519,13 +521,13 @@ export const DiaryList: React.FC<DiaryListProps> = ({
                     onSelectDiary(diary.id);
                   }}
                 >
-                  <div className="flex flex-1 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-[10px]">
                     {/* 图标占日期栏的宽度，「长期任务」和下面各篇的名字左对齐。 */}
-                    <span className={`flex ${grouped ? 'w-9' : 'w-[42px]'} shrink-0 justify-center`}>
+                    <span className={`flex h-[22px] items-center ${grouped ? 'w-[50px]' : 'w-[72px]'} shrink-0 justify-center`}>
                       <FileText size={15} strokeWidth={1.8} style={{ color: 'var(--aurora-muted)' }} />
                     </span>
                     <h3
-                      className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
+                      className="flex-1 truncate text-[14px] font-medium leading-[22px]"
                       style={{ color: 'var(--aurora-primary)' }}
                     >
                       {t('Long-term Master')}
