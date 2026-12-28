@@ -10,6 +10,8 @@ interface DiaryHeaderProps {
   diary: Diary;
   isMobile?: boolean;
   onTitleChange: (title: string) => void;
+  /** 在标题里按回车：光标到正文。 */
+  onTitleEnter: () => void;
   onExport: () => void;
   onFinishTemplate?: () => void;
   onResetTemplate?: () => void;
@@ -21,6 +23,7 @@ export const DiaryHeader: React.FC<DiaryHeaderProps> = ({
   diary,
   isMobile = false,
   onTitleChange,
+  onTitleEnter,
   onExport,
   onFinishTemplate,
   onResetTemplate,
@@ -68,6 +71,12 @@ export const DiaryHeader: React.FC<DiaryHeaderProps> = ({
             <Input
               value={diary.title}
               onChange={(e) => onTitleChange(e.target.value)}
+              onKeyDown={(e) => {
+                // 输入法选字时的回车是确认选字（Safari 里 isComposing 已经是 false，只能认 229）。
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.preventDefault();
+                onTitleEnter();
+              }}
               placeholder={titlePlaceholder}
               variant="minimal"
               disabled={isLongTermMaster}

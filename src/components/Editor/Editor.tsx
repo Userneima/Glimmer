@@ -21,6 +21,9 @@ import { EditorToolbar } from './EditorToolbar';
 import { TextBubbleMenu } from './TextBubbleMenu';
 import { TextColorBehavior } from './textColor';
 import { EditorShortcuts } from './EditorShortcuts';
+import { LinkMenu } from './LinkMenu';
+import { TransientHighlights } from './transientHighlights';
+import { useDiarySwitch, type FocusRequest, type SearchJump } from './diarySwitch';
 import { isLikelyMarkdown, isPlainTextHtml, markdownToHtml } from '../../utils/markdown';
 import { indentEditorSelection, outdentEditorSelection } from '../../utils/editorIndentation';
 import { createTaskItemNodeView } from './taskItemMark';
@@ -148,7 +151,12 @@ const CompletedTaskBehavior = Extension.create({
   },
 });
 
+const NO_TERMS: string[] = [];
+
 interface EditorProps {
+  diaryId?: string;
+  /** 换了它就换一份撤销记录，见 diarySwitch.ts。 */
+  documentKey?: string;
   content: string;
   onChange: (content: string) => void;
   editable?: boolean;
@@ -156,7 +164,10 @@ interface EditorProps {
   wordCount?: number;
   /** 工具条右侧显示的编辑时间 */
   editedAt?: number;
-  highlightRange?: { from: number; to: number };
+  /** 正在搜的词，正文里标出来，不写进日记。 */
+  searchTerms?: string[];
+  searchJump?: SearchJump | null;
+  focusRequest?: FocusRequest | null;
   /**
    * 手机上传 true：编辑器不自带滚动框，正文直接撑开，交给外层页面一起滚。
    * 键盘弹起后可见区域只剩几百像素，标题和提示条若固定不动，正文滚动框会被挤到几乎没有。
@@ -165,12 +176,16 @@ interface EditorProps {
 }
 
 export const Editor: React.FC<EditorProps> = ({
+  diaryId = '',
+  documentKey = diaryId,
   content,
   onChange,
   editable = true,
   wordCount = 0,
   editedAt = Date.now(),
-  highlightRange,
+  searchTerms = NO_TERMS,
+  searchJump = null,
+  focusRequest = null,
   scrollWithPage = false,
 }) => {
   const CustomTaskItem = useMemo(
@@ -334,14 +349,20 @@ export const Editor: React.FC<EditorProps> = ({
     AdaptiveInk,
     TextColorBehavior,
     EditorShortcuts,
+    TransientHighlights,
   ], [CustomTaskItem]);
 
+  const pendingEdits = useRef(new Set<string>());
+  const sourceRef = useRef<string | null>(content);
   const editor: TiptapEditor | null = useEditor({
     extensions,
     content,
     editable,
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+      const html = editor.getHTML();
+      pendingEdits.current.add(html);
+      sourceRef.current = null;
+      onChange(html);
     },
     editorProps: {
       // 工具条吸顶约 36px：光标滚进视野时上方多留出这段，不被工具条挡住。
@@ -355,8 +376,11 @@ export const Editor: React.FC<EditorProps> = ({
 
         if (imageFiles.length > 0) {
           event.preventDefault();
+          const pastedInto = shownRef.current.documentKey;
           void Promise.all(imageFiles.map(readFileAsDataUrl))
             .then((urls) => {
+              // 读图要一会儿，这期间切走了就不插，免得贴进另一篇。
+              if (shownRef.current.documentKey !== pastedInto) return;
               editor?.chain().focus().insertContent(
                 urls.map((src) => ({
                   type: 'image',
@@ -397,59 +421,9 @@ export const Editor: React.FC<EditorProps> = ({
     },
   });
 
-  const editorContentRef = useRef<HTMLDivElement>(null);
-
-  // Highlight range effect
-  useEffect(() => {
-    if (editor && highlightRange) {
-      const maxPosition = editor.state.doc.content.size;
-      if (
-        highlightRange.from < 0 ||
-        highlightRange.to < highlightRange.from ||
-        highlightRange.from > maxPosition
-      ) {
-        return;
-      }
-
-      const safeRange = {
-        from: highlightRange.from,
-        to: Math.min(highlightRange.to, maxPosition),
-      };
-
-      try {
-        editor.commands.setTextSelection(safeRange.from);
-
-        editor.chain()
-          .focus()
-          .setTextSelection(safeRange)
-          .setHighlight({ color: '#fef08a' })
-          .run();
-
-        window.setTimeout(() => {
-          try {
-            const dom = editor.view.domAtPos(safeRange.from);
-            if (dom.node && dom.node instanceof HTMLElement) {
-              dom.node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-          } catch (err) {
-            console.warn('Failed to scroll highlighted diary range', err);
-          }
-        }, 100);
-      } catch (err) {
-        console.warn('Failed to apply diary highlight range', err);
-      }
-    }
-  }, [editor, highlightRange]);
-
-  // 外部正文变化（切日记、任务迁移重写）在这里整篇替换。
-  // 注意不要给这次替换加 addToHistory: false 来「避免占撤销点」：整篇 replaceWith
-  // 之后，撤销栈里已有事件的位置会全部失效，Ctrl+Z 会变成哑操作（实测 undo 返回
-  // true 但内容不动）。撤销栈的跨日记隔离改由 AppLayout 上 <Editor> 的 key 完成。
-  useEffect(() => {
-    if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, { emitUpdate: false });
-    }
-  }, [content, editor]);
+  const shownRef = useDiarySwitch({
+    editor, diaryId, documentKey, content, pendingEdits, sourceRef, searchTerms, searchJump, focusRequest,
+  });
 
   useEffect(() => {
     return () => {
@@ -462,8 +436,9 @@ export const Editor: React.FC<EditorProps> = ({
   }
 
   return (
-    <div className={scrollWithPage ? 'flex min-h-full flex-col' : 'flex flex-col h-full'} ref={editorContentRef}>
+    <div className={scrollWithPage ? 'flex min-h-full flex-col' : 'flex flex-col h-full'}>
       {editable && <TextBubbleMenu editor={editor} />}
+      {editable && <LinkMenu editor={editor} />}
       {/* 工具条放在滚动容器里面吸顶：往下写的时候它停在编辑区顶部，正文从它下面滑过去。
           标题和横栏在同一个滚动容器里、比它靠前，所以会跟着正文一起滚走。 */}
       <div className={scrollWithPage ? 'flex-1' : 'flex-1 overflow-y-auto'}>

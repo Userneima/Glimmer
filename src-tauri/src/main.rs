@@ -641,6 +641,7 @@ fn main() {
             credentials::load_login,
             files::save_to_downloads,
             files::open_calendar_privacy_settings,
+            files::open_external_link,
             progress_feed::read_progress_feed,
             progress_feed::open_progress_link,
             finish_exit,

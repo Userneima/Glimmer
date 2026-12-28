@@ -1,5 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { Diary } from '../types';
+import { flushDesktopStore } from './desktopStore';
+import { isSystemDiary } from './diarySystem';
 import { storage } from './storage';
+import { showToast } from './toast';
 
 type LocalBackupSnapshot = {
   app: 'Glimmer';
@@ -131,11 +135,38 @@ export const listLocalBackupFiles = async (): Promise<LocalBackupFile[]> => {
   return invoke<LocalBackupFile[]>('list_local_backups');
 };
 
-// 用一份自动备份整个替换本机数据。备份文件把数据包在 data 里一层。
-export const restoreLocalBackupFile = async (fileName: string) => {
+export const countData = (data: unknown) => {
+  const { diaries, folders } = (data ?? {}) as { diaries?: unknown; folders?: unknown };
+  return {
+    diaries: Array.isArray(diaries) ? (diaries as Diary[]).filter((diary) => !isSystemDiary(diary)).length : 0,
+    folders: Array.isArray(folders) ? folders.length : 0,
+  };
+};
+
+// 读出一份自动备份。备份文件把数据包在 data 里一层。读不出日记、或是别的账号的备份，直接报错。
+export const readLocalBackupFile = async (fileName: string, userId: string | null): Promise<unknown> => {
   const raw = await invoke<string>('read_local_backup', { fileName });
-  const parsed = JSON.parse(raw) as { data?: unknown };
-  storage.importAllData(parsed.data ?? parsed, { replace: true });
+  const parsed = JSON.parse(raw) as { data?: { diaries?: unknown }; diaries?: unknown; userId?: string | null };
+  const data = parsed.data ?? parsed;
+  if (!Array.isArray(data.diaries) || data.diaries.length === 0) throw new Error('这份备份里没有日记');
+  if (parsed.userId && userId && parsed.userId !== userId) {
+    throw new Error('这份备份属于另一个账号，登录那个账号后再恢复');
+  }
+  return data;
+};
+
+// 整份替换本机数据：先给现在的内容留一份备份，备份没写成就不动；写进数据文件后重新加载界面。
+export const replaceLocalData = async (userId: string | null, replace: () => void) => {
+  await writeDesktopLocalBackup(userId, 'major-change');
+  replace();
+  try {
+    await flushDesktopStore();
+  } catch (err) {
+    console.error('Failed to write replaced data', err);
+    showToast('没能写进数据文件，这次没有替换。请检查磁盘空间后重试。', 'error', 4000);
+    await new Promise((resolve) => window.setTimeout(resolve, 4000));
+  }
+  window.location.reload();
 };
 
 export const revealLocalBackupFolder = async () => {

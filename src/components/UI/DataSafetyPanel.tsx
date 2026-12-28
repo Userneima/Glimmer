@@ -3,8 +3,16 @@ import { AlertTriangle, CheckCircle2, Clock3, Database, Download, FolderOpen, Re
 import { useAuth } from '../../context/useAuth';
 import { formatDateTime } from '../../utils/date';
 import { storage, type Backup } from '../../utils/storage';
-import { flushDesktopStore, isTauriRuntime } from '../../utils/desktopStore';
-import { listLocalBackupFiles, restoreLocalBackupFile, revealLocalBackupFolder, type LocalBackupFile } from '../../utils/localBackup';
+import { confirmDialog } from '../../utils/dialogs';
+import { isTauriRuntime } from '../../utils/desktopStore';
+import {
+  countData,
+  listLocalBackupFiles,
+  readLocalBackupFile,
+  replaceLocalData,
+  revealLocalBackupFolder,
+  type LocalBackupFile,
+} from '../../utils/localBackup';
 import { downloadFile } from '../../utils/fileSave';
 import { getErrorMessage, showToast } from '../../utils/toast';
 import { syncManager } from '../../utils/syncManager';
@@ -27,11 +35,6 @@ const formatBackupTimestamp = (timestamp: number) => {
     pad(date.getSeconds()),
   ].join('');
 };
-
-const getCounts = (data: DataSnapshot) => ({
-  diaries: data.diaries.length,
-  folders: data.folders.length,
-});
 
 const getBackupCounts = (backup: Backup) => ({
   diaries: backup.diaries.length,
@@ -82,13 +85,28 @@ export const DataSafetyPanel: React.FC = () => {
     listLocalBackupFiles().then(setBackupFiles).catch((err) => console.warn('Failed to list backups', err));
   }, [isDesktop]);
 
-  const restoreBackupFile = (fileName: string, modifiedMs: number) => {
-    const ok = window.confirm(`确定用 ${formatDateTime(modifiedMs)} 的自动备份替换当前本机数据吗？\n\n恢复后会重新加载界面，并把恢复的内容同步到云端。`);
-    if (!ok) return;
-    restoreLocalBackupFile(fileName)
-      .then(() => flushDesktopStore().catch(() => {}))
-      .then(() => window.location.reload())
-      .catch((err) => showToast(`恢复失败：${getErrorMessage(err)}`, 'error'));
+  const confirmReplace = (timestamp: number, incoming: { diaries: number; folders: number }) => {
+    const current = countData(storage.getAllData());
+    return confirmDialog({
+      title: '恢复这份备份？',
+      body: [
+        `${formatDateTime(timestamp)} 的备份：${incoming.diaries} 篇日记、${incoming.folders} 个文件夹。`,
+        `现在的内容（${current.diaries} 篇日记、${current.folders} 个文件夹）会被整份换掉${activeUserId ? '，云端也会跟着换' : ''}。`,
+        ...(isDesktop ? ['换之前会先把现在的内容备份一份，想反悔可以再从这里恢复。'] : []),
+      ],
+      confirmLabel: '恢复',
+      danger: true,
+    });
+  };
+
+  const restoreBackupFile = async (fileName: string, modifiedMs: number) => {
+    try {
+      const backup = await readLocalBackupFile(fileName, activeUserId);
+      if (!await confirmReplace(modifiedMs, countData(backup))) return;
+      await replaceLocalData(activeUserId, () => storage.importAllData(backup, { replace: true }));
+    } catch (err) {
+      showToast(`恢复失败，现在的内容没有变：${getErrorMessage(err)}`, 'error', 5000);
+    }
   };
   const { items: queueItems } = useSyncQueue(activeUserId);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -108,7 +126,7 @@ export const DataSafetyPanel: React.FC = () => {
     };
   }, [refresh]);
 
-  const counts = useMemo(() => getCounts(data), [data]);
+  const counts = useMemo(() => countData(data), [data]);
   const hasLocalData = Object.values(counts).some((count) => count > 0);
   const sortedBackups = useMemo(
     () => [...backups].sort((left, right) => right.timestamp - left.timestamp),
@@ -130,7 +148,7 @@ export const DataSafetyPanel: React.FC = () => {
     const filename = `glimmer-full-backup-${formatBackupTimestamp(payload.exportedAt)}.json`;
     downloadFile(filename, blob)
       .then((savedPath) => {
-        showToast(savedPath ? `已保存到「下载」文件夹：${filename}` : '已开始下载完整数据', 'success');
+        showToast(savedPath ? `已保存到「下载」文件夹：${filename}` : '已开始下载完整备份', 'success');
       })
       .catch((err) => {
         console.error('exportFullData failed', err);
@@ -138,26 +156,14 @@ export const DataSafetyPanel: React.FC = () => {
       });
   };
 
-  const restoreBackup = (backup: Backup) => {
-    const backupCounts = getBackupCounts(backup);
-    const ok = window.confirm(
-      [
-        `确定要恢复 ${formatDateTime(backup.timestamp)} 的备份吗？`,
-        '',
-        `包含：${backupCounts.diaries} 篇日记、${backupCounts.folders} 个文件夹。`,
-        '恢复会覆盖当前本地数据。完成后会重新加载界面，确保所有列表重新读取最新数据。',
-      ].join('\n'),
-    );
-    if (!ok) return;
+  const restoreBackup = async (backup: Backup) => {
+    if (!await confirmReplace(backup.timestamp, countData(backup))) return;
 
-    const restored = storage.restoreBackup(backup.timestamp);
-    if (!restored) {
-      window.alert('没有找到这份备份，恢复失败。');
+    if (!storage.restoreBackup(backup.timestamp)) {
+      showToast('没有找到这份快照，恢复失败。', 'error');
       return;
     }
-
-    // 桌面版的数据文件是稍后才写的，先等它写完再刷新，否则刷新后读到的还是旧数据。
-    void flushDesktopStore().catch(() => {}).finally(() => window.location.reload());
+    window.location.reload();
   };
 
   const retrySyncQueue = async () => {
@@ -196,7 +202,7 @@ export const DataSafetyPanel: React.FC = () => {
         </div>
       </div>
 
-      <DataSection title="本机数据" description="快速确认当前设备上有什么内容，并手动导出完整 JSON 留档。">
+      <DataSection title="本机数据" description="快速确认当前设备上有什么内容，并手动存一份完整备份。">
         <div className="grid grid-cols-3 gap-3">
           <MetricTile label="日记" value={counts.diaries} />
           <MetricTile label="文件夹" value={counts.folders} />
@@ -204,8 +210,8 @@ export const DataSafetyPanel: React.FC = () => {
         </div>
         <div className="glimmer-card mt-3 flex flex-col gap-3 rounded-2xl border px-4 py-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <div className="text-sm font-semibold text-slate-800">完整数据 JSON</div>
-            <p className="mt-1 text-xs leading-5 text-slate-500">包含当前账号或本地模式下的完整本机数据，适合手动备份。</p>
+            <div className="text-sm font-semibold text-slate-800">完整备份</div>
+            <p className="mt-1 text-xs leading-5 text-slate-500">日记、文件夹和长期任务都在一个 JSON 文件里，丢了内容时用「导入」能找回来。</p>
           </div>
           <button
             type="button"
@@ -213,7 +219,7 @@ export const DataSafetyPanel: React.FC = () => {
             className="inline-flex items-center justify-center gap-2 rounded-apple-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-sky-600 active:scale-[0.98]"
           >
             <Download size={16} />
-            导出完整数据
+            导出完整备份
           </button>
         </div>
       </DataSection>
@@ -249,7 +255,7 @@ export const DataSafetyPanel: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => restoreBackupFile(file.fileName, file.modifiedMs)}
+                  onClick={() => void restoreBackupFile(file.fileName, file.modifiedMs)}
                   className="inline-flex shrink-0 items-center justify-center gap-2 rounded-apple-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 transition-colors hover:bg-amber-100 active:scale-[0.98]"
                 >
                   <RotateCcw size={15} />
@@ -298,7 +304,7 @@ export const DataSafetyPanel: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => restoreBackup(backup)}
+                    onClick={() => void restoreBackup(backup)}
                     className="inline-flex shrink-0 items-center justify-center gap-2 rounded-apple-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 transition-colors hover:bg-amber-100 active:scale-[0.98]"
                   >
                     <RotateCcw size={15} />

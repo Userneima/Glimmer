@@ -70,3 +70,42 @@ pub fn open_calendar_privacy_settings() -> Result<(), String> {
         .map(|_| ())
         .map_err(|err| err.to_string())
 }
+
+// 正文可能来自粘贴或导入，只放行网页和邮件地址：file:、自定义协议会直接打开本机文件或别的 App。
+fn is_external_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.len() > scheme.len() && lower.starts_with(scheme))
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+/// 用默认浏览器打开正文里的链接。桌面窗口不处理 window.open，点了不会有反应。
+#[tauri::command]
+pub fn open_external_link(url: String) -> Result<(), String> {
+    if !is_external_link(&url) {
+        return Err("只能打开网页和邮件地址".into());
+    }
+    Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_external_link;
+
+    #[test]
+    fn only_web_and_mail_links_open() {
+        assert!(is_external_link("https://example.com/a?b=c#d"));
+        assert!(is_external_link("HTTP://example.com"));
+        assert!(is_external_link("mailto:someone@example.com"));
+        assert!(!is_external_link("https://"));
+        assert!(!is_external_link("file:///etc/hosts"));
+        assert!(!is_external_link("javascript:alert(1)"));
+        assert!(!is_external_link("-a Calculator"));
+        assert!(!is_external_link("https://example.com/ -a Calculator"));
+    }
+}

@@ -6,6 +6,7 @@
 
 - `DiaryList.tsx` 负责日记列表与搜索/排序后的卡片展示。
 - `FolderTree.tsx` 负责文件夹树。
+- `MoveDiaryModal.tsx` 是点一下就移动的文件夹选择窗。
 
 ## 边界
 

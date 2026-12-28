@@ -220,6 +220,24 @@ body {
   pointer-events: auto !important;
 }
 
+/* 搜索命中，只画在屏幕上。换行时每一段都有完整的底色。 */
+.search-hit {
+  border-radius: 3px;
+  background-color: color-mix(in srgb, #f5b82e 34%, transparent);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.search-hit.is-current {
+  background-color: color-mix(in srgb, #f5a01e 68%, transparent);
+}
+
+/* 正在给它填网址的那段字：焦点在输入框里，浏览器不再显示选区。 */
+.pending-link {
+  background-color: color-mix(in srgb, var(--aurora-accent) 24%, transparent);
+}
+
 ::selection {
   background-color: color-mix(in srgb, var(--aurora-accent) 24%, transparent);
   color: inherit;

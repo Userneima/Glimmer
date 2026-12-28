@@ -804,7 +804,20 @@ export const storage = {
       const incomingDiaryTagColors = asStorageObject(incoming.diaryTagColors) as DiaryTagColors;
 
       if (options?.replace) {
-        this.saveFolders(incomingFolders);
+        // 没有日记列表的文件不是完整数据，拿它替换会把日记清空。
+        if (!Array.isArray(incoming.diaries)) throw new Error('这个文件里没有日记，没有替换');
+        if (Array.isArray(incoming.folders)) {
+          // 和日记一样排队同步：换进来的上传，换掉的从云端删，不然下次同步又会拉回来。
+          if (currentUserId) {
+            const userId = currentUserId;
+            const incomingIds = new Set(incomingFolders.map((folder) => folder.id));
+            this.getFolders()
+              .filter((folder) => !incomingIds.has(folder.id))
+              .forEach((folder) => syncQueue.enqueue({ type: 'folder', action: 'delete', data: folder, userId }));
+            incomingFolders.forEach((folder) => syncQueue.enqueue({ type: 'folder', action: 'create', data: folder, userId }));
+          }
+          this.saveFolders(incomingFolders);
+        }
         this.importDiaries(incomingDiaries, { replace: true });
         if (Array.isArray(incoming.tasks)) this.saveTasks(incomingTasks);
         if (Array.isArray(incoming.tags)) this.saveTags(incomingTags);

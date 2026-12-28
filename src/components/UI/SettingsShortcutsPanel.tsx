@@ -17,6 +17,7 @@ import {
 import { SettingsSection } from './SettingsSection';
 
 const GROUP_DESCRIPTIONS: Record<string, string> = {
+  日记: '光标在哪都能用。',
   文字: '先选中文字再按；没选中时，对接下来输入的字生效。默认颜色在选中文字后的工具条里改。',
   段落: '对光标所在的段落生效，再按一次标题、列表或引用就取消。',
   编辑: '这几个和缩进一样是系统通用按键，不能改。',

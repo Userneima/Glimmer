@@ -28,6 +28,7 @@ import {
   isSystemDiary,
 } from '../utils/diarySystem';
 import { planCloudMerge } from '../utils/diaryMerge';
+import { matchesDiary, searchTerms } from '../utils/diarySearch';
 
 type CreateDiaryOptions = {
   createdAt?: number;
@@ -645,15 +646,10 @@ export const useDiaries = () => {
     setSearchQuery(query);
   }, []);
 
-  const filteredDiaries = diaries.filter(diary => {
-    if (!searchQuery) return true;
-    if (isSystemDiary(diary)) return false;
-    const lowerQuery = searchQuery.toLowerCase();
-    return (
-      diary.title.toLowerCase().includes(lowerQuery) ||
-      diary.content.toLowerCase().includes(lowerQuery)
-    );
-  });
+  const terms = searchTerms(searchQuery);
+  const filteredDiaries = terms.length === 0
+    ? diaries
+    : diaries.filter((diary) => !isSystemDiary(diary) && matchesDiary(diary, terms));
 
   const currentDiary = diaries.find(d => d.id === currentDiaryId) || null;
 

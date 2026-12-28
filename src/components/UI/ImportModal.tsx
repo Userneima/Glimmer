@@ -4,7 +4,9 @@ import type { Diary, Folder } from '../../types';
 import { v4 as uuidv4 } from 'uuid';
 import { t } from '../../i18n';
 import { storage, type Backup } from '../../utils/storage';
+import { confirmDialog } from '../../utils/dialogs';
 import { flushDesktopStore } from '../../utils/desktopStore';
+import { countData } from '../../utils/localBackup';
 import { sanitizeDiaryHtml } from '../../utils/export';
 import { downloadFile } from '../../utils/fileSave';
 import { ModalFooter } from './ModalFooter';
@@ -58,8 +60,8 @@ type PdfJsModule = {
 interface ImportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onImportDiaries: (diaries: Diary[], options?: { replace?: boolean }) => void;
-  onImportFolders: (folders: Folder[], options?: { replace?: boolean }) => void;
+  onImportDiaries: (diaries: Diary[]) => void;
+  onImportFolders: (folders: Folder[]) => void;
 }
 
 // Glimmer 导出时写的日期形如 2026/10/07，读回成那天的时间戳。
@@ -79,14 +81,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
-  const [replaceExisting, setReplaceExisting] = useState(false);
   const [fileStatuses, setFileStatuses] = useState<Record<string, string>>({});
   const [backups] = useState<BackupItem[]>(() => storage.getBackups());
 
   const reset = () => {
     setFiles([]);
     setFileStatuses({});
-    setReplaceExisting(false);
   };
 
   const detectType = (name: string) => {
@@ -384,35 +384,28 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }
 
     try {
-      if (replaceExisting) {
-        const ok = window.confirm(t('This will replace existing data. Are you sure?'));
-        if (!ok) {
-          setIsImporting(false);
-          return;
-        }
+      if (allDiaries.length === 0 && allFolders.length === 0 && fullDataItems.length === 0) {
+        showToast(t('No importable data found'), 'error');
+        return;
       }
 
       if (allFolders.length > 0) {
-        onImportFolders(allFolders, { replace: replaceExisting });
+        onImportFolders(allFolders);
       }
       if (allDiaries.length > 0) {
-        onImportDiaries(allDiaries, { replace: replaceExisting });
+        onImportDiaries(allDiaries);
       }
       fullDataItems.forEach((item) => {
-        storage.importAllData(item, { replace: replaceExisting });
+        storage.importAllData(item);
       });
       if (fullDataItems.length > 0) {
         // 桌面版的数据文件是稍后才写的，先等它写完再刷新，否则导入的内容会丢。
         await flushDesktopStore().catch(() => {});
         window.location.reload();
       }
-      if (allDiaries.length === 0 && allFolders.length === 0 && fullDataItems.length === 0) {
-        showToast(t('No importable data found'), 'error');
-      } else {
-        showToast(t('Imported successfully'), 'success');
-        onClose();
-        reset();
-      }
+      showToast(t('Imported successfully'), 'success');
+      onClose();
+      reset();
     } catch (err) {
       console.error(err);
       showToast(t('Import failed. Please try again.'), 'error');
@@ -493,8 +486,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     <Button
                       variant="danger"
                       size="sm"
-                      onClick={() => {
-                        const ok = window.confirm(t('This will replace existing data. Are you sure?'));
+                      onClick={async () => {
+                        const incoming = countData(b);
+                        const ok = await confirmDialog({
+                          title: '恢复这份备份？',
+                          body: [`现在的内容会被整份换成这份备份：${incoming.diaries} 篇日记、${incoming.folders} 个文件夹。`],
+                          confirmLabel: '恢复',
+                          danger: true,
+                        });
                         if (!ok) return;
                         storage.restoreBackup(b.timestamp);
                         showToast(t('Imported successfully'), 'success');

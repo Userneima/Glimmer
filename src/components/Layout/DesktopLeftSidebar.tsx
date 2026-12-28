@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Folder as FolderIcon,
   Lock,
@@ -50,6 +50,10 @@ const HOVER_EXPAND_DELAY_MS = 180;
  */
 const hasOpenDialog = () =>
   document.querySelector('[role="dialog"], .fixed.inset-0') !== null;
+
+const isDiaryDrag = (event: { dataTransfer: DataTransfer | null }) => (
+  event.dataTransfer?.types.includes('application/x-diary-id') ?? false
+);
 
 const handleIconEnter = (event: React.MouseEvent<HTMLButtonElement>) => {
   event.currentTarget.style.backgroundColor = 'var(--glimmer-surface-active)';
@@ -128,6 +132,29 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
     };
     document.addEventListener('pointermove', handlePointerMove);
     return () => document.removeEventListener('pointermove', handlePointerMove);
+  }, [isExpanded, isPinned, onExpandChange]);
+
+  // 拖着日记时鼠标移动只发拖动事件，上面那段和悬停都收不到，展开和收起在这里管。
+  // 拖起来就把窄栏点亮，提示能往这儿放；碰到它立刻展开，不用等悬停的那一小会儿。
+  const [isDraggingDiary, setIsDraggingDiary] = useState(false);
+  useEffect(() => {
+    const handleStart = (event: DragEvent) => setIsDraggingDiary(isDiaryDrag(event));
+    const handleEnd = () => setIsDraggingDiary(false);
+    const handleOver = (event: DragEvent) => {
+      if (isPinned || !isDiaryDrag(event)) return;
+      const isInside = event.target instanceof Node && rootRef.current?.contains(event.target);
+      if (Boolean(isInside) !== isExpanded) onExpandChange(Boolean(isInside));
+    };
+    // 拖走的那一行可能已经不在列表里，等不到 dragend；拖动结束后鼠标一动就算完。
+    const endings = ['dragend', 'drop', 'pointermove'] as const;
+    document.addEventListener('dragstart', handleStart);
+    document.addEventListener('dragover', handleOver);
+    endings.forEach((name) => document.addEventListener(name, handleEnd));
+    return () => {
+      document.removeEventListener('dragstart', handleStart);
+      document.removeEventListener('dragover', handleOver);
+      endings.forEach((name) => document.removeEventListener(name, handleEnd));
+    };
   }, [isExpanded, isPinned, onExpandChange]);
 
   // 浮层打开时按 Esc 收起；焦点在浮层里或鼠标正停在栏上时都算。
@@ -260,6 +287,7 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
       {!isPinned && (
         <div
           className="glimmer-panel h-full flex-shrink-0 flex flex-col border-r"
+          style={isDraggingDiary ? { background: 'var(--glimmer-surface-active)' } : undefined}
           inert={isOverlay ? true : undefined}
           aria-hidden={isOverlay ? true : undefined}
         >

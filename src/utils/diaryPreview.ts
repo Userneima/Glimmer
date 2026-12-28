@@ -53,8 +53,8 @@ const decodeEntities = (text: string): string =>
     return decodeNamedEntity(entity, match);
   });
 
-const buildBodyText = (html: string): string => {
-  if (!html) return '';
+const buildTextBlocks = (html: string, includeHeadings: boolean): string[] => {
+  if (!html) return [];
 
   const parts: string[] = [];
   let current = '';
@@ -94,7 +94,7 @@ const buildBodyText = (html: string): string => {
       const isHeading = /^h[1-6]$/.test(tag);
       if (isHeading) {
         flush();
-        headingLevel = isClosing ? Math.max(0, headingLevel - 1) : headingLevel + 1;
+        if (!includeHeadings) headingLevel = isClosing ? Math.max(0, headingLevel - 1) : headingLevel + 1;
         continue;
       }
       if (BLOCK_TAGS.has(tag)) flush();
@@ -107,11 +107,24 @@ const buildBodyText = (html: string): string => {
 
   flush();
 
-  return parts.join(' ');
+  return parts;
 };
+
+const buildBodyText = (html: string): string => buildTextBlocks(html, false).join(' ');
 
 // 正文全文（跳过小标题、不带截断），字数和摘要都从这里取，只维护一套解析。
 export const getDiaryBodyText = (html: string): string => buildBodyText(html);
+
+// 搜索用：每段一条，小标题也算。每敲一个字都要过一遍所有日记，所以按日记缓存，只存最新一份。
+const blocksCache = new Map<string, { html: string; blocks: string[] }>();
+
+export const getDiaryTextBlocks = (html: string, diaryId: string): string[] => {
+  const cached = blocksCache.get(diaryId);
+  if (cached && cached.html === html) return cached.blocks;
+  const blocks = buildTextBlocks(html, true);
+  blocksCache.set(diaryId, { html, blocks });
+  return blocks;
+};
 
 const buildPreviewText = (html: string): string => {
   const text = buildBodyText(html);

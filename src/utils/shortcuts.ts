@@ -8,7 +8,7 @@ export type ShortcutId =
   | 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'highlight' | 'defaultColor'
   | 'heading1' | 'heading2' | 'heading3' | 'heading4' | 'heading5' | 'heading6' | 'paragraph'
   | 'orderedList' | 'bulletList' | 'taskList' | 'indent' | 'outdent' | 'quote'
-  | 'undo' | 'redo' | 'lineBreak';
+  | 'undo' | 'redo' | 'lineBreak' | 'link' | 'search' | 'newDiary';
 
 const DEFAULT_KEYS: Record<ShortcutId, string> = {
   bold: 'Mod+B',
@@ -34,6 +34,9 @@ const DEFAULT_KEYS: Record<ShortcutId, string> = {
   undo: 'Mod+Z',
   redo: 'Mod+Shift+Z',
   lineBreak: 'Shift+Enter',
+  link: 'Mod+K',
+  search: 'Mod+F',
+  newDiary: 'Mod+N',
 };
 
 // Tab and Return belong to lists, undo and redo to the macOS Edit menu; moving
@@ -41,7 +44,20 @@ const DEFAULT_KEYS: Record<ShortcutId, string> = {
 const FIXED_IDS: ReadonlySet<ShortcutId> = new Set(['indent', 'outdent', 'lineBreak', 'undo', 'redo']);
 export const isFixedShortcut = (id: ShortcutId) => FIXED_IDS.has(id);
 
+// These work wherever the focus is, not only in the text.
+export const isAppShortcut = (id: ShortcutId) => id === 'search' || id === 'newDiary';
+
+// A browser keeps Cmd+N for itself, so only the desktop app offers it.
+const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
 export const SHORTCUT_GROUPS: { title: string; items: { id: ShortcutId; label: string }[] }[] = [
+  {
+    title: '日记',
+    items: [
+      { id: 'search', label: '搜索日记' },
+      ...(isDesktop ? [{ id: 'newDiary' as const, label: '新建日记' }] : []),
+    ],
+  },
   {
     title: '文字',
     items: [
@@ -52,6 +68,7 @@ export const SHORTCUT_GROUPS: { title: string; items: { id: ShortcutId; label: s
       { id: 'strike', label: '删除线' },
       { id: 'highlight', label: '高亮' },
       { id: 'code', label: '行内代码' },
+      { id: 'link', label: '加链接 / 改链接' },
     ],
   },
   {
@@ -167,7 +184,7 @@ const IDS = Object.keys(DEFAULT_KEYS) as ShortcutId[];
 export const shortcutForCombo = (combo: string) => IDS.find((id) => currentCombo(id) === combo);
 /** A default key that no longer does anything: its built-in binding must stay quiet. */
 export const isRetiredDefault = (combo: string) => (
-  IDS.some((id) => defaultCombo(id) === combo) && !shortcutForCombo(combo)
+  IDS.some((id) => !isAppShortcut(id) && defaultCombo(id) === combo) && !shortcutForCombo(combo)
 );
 
 export type AssignResult =
@@ -177,7 +194,7 @@ export type AssignResult =
 
 /** With `replace`, the shortcut that held the combination loses it. */
 export const assignShortcut = (id: ShortcutId, combo: string, replace = false): AssignResult => {
-  if (RESERVED.has(combo)) return { status: 'reserved' };
+  if (RESERVED.has(combo) && combo !== defaultCombo(id)) return { status: 'reserved' };
   const next = { ...readCustomKeys() };
   const holder = combo ? shortcutForCombo(combo) : undefined;
   if (holder && holder !== id) {

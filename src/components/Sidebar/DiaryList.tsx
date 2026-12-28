@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Trash2, Calendar, CalendarPlus, Folder, Menu, FileText, ArrowUpDown, Check } from 'lucide-react';
+import { Plus, Search, Trash2, Calendar, CalendarPlus, Folder, Menu, FileText, ArrowUpDown, Check, X } from 'lucide-react';
 import { TEMPLATE_DIARY_ID } from '../../types';
 import type { Diary, Folder as DiaryFolder } from '../../types';
 import {
@@ -11,16 +11,19 @@ import {
 } from '../../utils/date';
 import { getDiaryWordCount } from '../../utils/text';
 import { getDiaryPreviewText } from '../../utils/diaryPreview';
+import { highlightTerms, searchSnippet, searchTerms, type TextSegment } from '../../utils/diarySearch';
 import { isLongTermMasterDiary, isSystemDiary } from '../../utils/diarySystem';
+import { MoveDiaryModal } from './MoveDiaryModal';
 import { Modal } from '../UI/Modal';
 import { Button } from '../UI/Button';
+import { isTauriRuntime } from '../../utils/desktopStore';
+import { withShortcut } from '../../utils/shortcuts';
+import { useShortcuts } from '../../hooks/useShortcuts';
 import { t } from '../../i18n';
-import { showToast } from '../../utils/toast';
 
 const DIARY_SORT_MODE_KEY = 'diary-sort-mode';
 const DIARY_SORT_MODE_TOUCHED_KEY = 'diary-sort-mode-touched';
 type DiarySortMode = 'updated-desc' | 'updated-asc' | 'created-desc' | 'created-asc' | 'title-asc' | 'title-desc';
-type FolderOption = DiaryFolder & { depth: number };
 const DIARY_SORT_MODES: DiarySortMode[] = [
   'updated-desc',
   'updated-asc',
@@ -31,10 +34,16 @@ const DIARY_SORT_MODES: DiarySortMode[] = [
 ];
 const DEFAULT_DIARY_SORT_MODE: DiarySortMode = 'created-desc';
 
+const Highlighted: React.FC<{ segments: TextSegment[] }> = ({ segments }) => segments.map((segment, index) => (
+  segment.hit ? <mark key={index} className="search-hit">{segment.text}</mark> : segment.text
+));
+
 interface DiaryListProps {
   diaries: Diary[];
   currentDiaryId: string | null;
   onSelectDiary: (id: string) => void;
+  /** 在打开的这篇里跳到下一处 / 上一处命中。 */
+  onSearchStep: (to: 'next' | 'previous') => void;
   onCreateDiary: (day?: number) => void;
   onDeleteDiary: (id: string) => void;
   onMoveDiary: (diaryId: string, folderId: string | null) => void;
@@ -50,6 +59,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   diaries,
   currentDiaryId,
   onSelectDiary,
+  onSearchStep,
   onCreateDiary,
   onDeleteDiary,
   onMoveDiary,
@@ -59,6 +69,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   folders,
   totalDiaryCount,
 }) => {
+  useShortcuts();
   const [sortMode, setSortMode] = useState<DiarySortMode>(() => {
     const saved = localStorage.getItem(DIARY_SORT_MODE_KEY);
     const userTouchedSort = localStorage.getItem(DIARY_SORT_MODE_TOUCHED_KEY) === 'true';
@@ -93,9 +104,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deletingDiaryId, setDeletingDiaryId] = useState<string | null>(null);
-  const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
-  const [movingDiaryId, setMovingDiaryId] = useState<string | null>(null);
-  const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
+  const [movingDiary, setMovingDiary] = useState<Diary | null>(null);
 
   // 补写：默认停在昨天，也可以选更早的一天。选中的那天已经有日记时按钮变成「打开」。
   const [isBackfillOpen, setIsBackfillOpen] = useState(false);
@@ -170,7 +179,8 @@ export const DiaryList: React.FC<DiaryListProps> = ({
 
   // 搜索时在所有日记里找，不只当前文件夹：左侧总会选中某个月份，只搜当前文件夹的话，
   // 上个月写的内容永远搜不到。
-  const isSearching = searchQuery.trim().length > 0;
+  const terms = searchTerms(searchQuery);
+  const isSearching = terms.length > 0;
   const filteredDiaries = diaries.filter((diary) => {
     const isLongTermMaster = isLongTermMasterDiary(diary);
     return (
@@ -210,6 +220,39 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     return master ? [master, ...sortedOthers] : sortedOthers;
   }, [filteredDiaries, sortMode]);
 
+  // 回车先打开第一条；已经从这次搜索里打开过一篇，再按就是跳到它的下一处。
+  const openedForQueryRef = useRef<string | null>(null);
+  const openDiary = (id: string) => {
+    openedForQueryRef.current = searchQuery;
+    onSelectDiary(id);
+  };
+  const activeRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    activeRowRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [currentDiaryId]);
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // 输入法正在选字：回车、上下键和 Esc 都是给它的（Safari 只能认 229）。
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') {
+      if (searchQuery) onSearch('');
+      else event.currentTarget.blur();
+      return;
+    }
+    if (!isSearching || sortedDiaries.length === 0) return;
+    const index = sortedDiaries.findIndex((diary) => diary.id === currentDiaryId);
+    const hasOpened = index >= 0 && openedForQueryRef.current === searchQuery;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (hasOpened) onSearchStep(event.shiftKey ? 'previous' : 'next');
+      else openDiary(sortedDiaries[0].id);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = hasOpened ? index + (event.key === 'ArrowDown' ? 1 : -1) : 0;
+      if (sortedDiaries[next]) openDiary(sortedDiaries[next].id);
+    }
+  };
+
   const totalCount = totalDiaryCount ?? diaries.length;
   const visibleCount = sortedDiaries.length;
 
@@ -225,53 +268,6 @@ export const DiaryList: React.FC<DiaryListProps> = ({
       setIsDeleteModalOpen(false);
     }
   };
-
-  const openMoveModal = (diary: Diary) => {
-    setMovingDiaryId(diary.id);
-    setTargetFolderId(diary.folderId);
-    setIsMoveModalOpen(true);
-  };
-
-  const handleMoveDiary = () => {
-    if (!movingDiaryId) {
-      return;
-    }
-    onMoveDiary(movingDiaryId, targetFolderId);
-    showToast(t('Diary moved successfully'), 'success');
-    setIsMoveModalOpen(false);
-    setMovingDiaryId(null);
-    setTargetFolderId(null);
-  };
-
-  const folderOptions = useMemo<FolderOption[]>(() => {
-    const childrenByParent = new Map<string | null, DiaryFolder[]>();
-    folders.forEach((folder) => {
-      const key = folder.parentId ?? null;
-      childrenByParent.set(key, [...(childrenByParent.get(key) ?? []), folder]);
-    });
-    childrenByParent.forEach((items) => {
-      items.sort((a, b) => {
-        const createdAtDiff = b.createdAt - a.createdAt;
-        if (createdAtDiff !== 0) return createdAtDiff;
-        return b.id.localeCompare(a.id);
-      });
-    });
-
-    const result: FolderOption[] = [];
-    const append = (items: DiaryFolder[], depth: number) => {
-      items.forEach((folder) => {
-        result.push({ ...folder, depth });
-        append(childrenByParent.get(folder.id) ?? [], depth + 1);
-      });
-    };
-    const root = [...(childrenByParent.get(null) ?? [])].sort((a, b) => {
-      const createdAtDiff = b.createdAt - a.createdAt;
-      if (createdAtDiff !== 0) return createdAtDiff;
-      return b.id.localeCompare(a.id);
-    });
-    append(root, 0);
-    return result;
-  }, [folders]);
 
   // 列表里未来时间（例如同步时钟偏差算出的「36分钟后」）统一显示「刚刚」，
   // 公共的 formatRelativeTime 保持不变。
@@ -319,7 +315,7 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             <button
               onClick={() => onCreateDiary()}
               className="glimmer-accent-button p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all duration-200 active:scale-95"
-              title={t('New Diary')}
+              title={isTauriRuntime() ? withShortcut(t('New Diary'), 'newDiary') : t('New Diary')}
             >
               <Plus size={18} strokeWidth={2} />
             </button>
@@ -405,11 +401,27 @@ export const DiaryList: React.FC<DiaryListProps> = ({
               placeholder={t('Search diaries...')}
               value={searchQuery}
               onChange={(e) => onSearch(e.target.value)}
-              className="glimmer-field w-full pl-10 pr-4 py-2.5 rounded-xl focus:outline-none transition-colors duration-200"
+              onKeyDown={handleSearchKeyDown}
+              data-diary-search=""
+              title={withShortcut(t('Search diaries...'), 'search')}
+              className="glimmer-field w-full pl-10 pr-9 py-2.5 rounded-xl focus:outline-none transition-colors duration-200"
               style={{
                 color: 'var(--aurora-primary)'
               }}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onSearch('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5"
+                style={{ color: 'var(--aurora-muted)' }}
+                title="清空搜索"
+                aria-label="清空搜索"
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            )}
           </div>
 
           {/* 排序：收进搜索框右侧的小图标，点开才是具体选项。
@@ -500,7 +512,8 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             sortedDiaries.map(diary => {
             const isLongTermMaster = isLongTermMasterDiary(diary);
             const isActive = currentDiaryId === diary.id;
-            const previewText = getDiaryPreviewText(diary.content, diary.id);
+            const snippet = isSearching ? searchSnippet(diary, terms) : null;
+            const previewText = snippet ? '' : getDiaryPreviewText(diary.content, diary.id);
 
             // 长期任务系统文档固定在列表最上方，只占一行。
             if (isLongTermMaster) {
@@ -534,9 +547,10 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             return (
             <div
               key={diary.id}
+              ref={isActive ? activeRowRef : undefined}
               draggable
               className={`glimmer-diary-row group ${isActive ? 'is-active' : ''}`}
-              onClick={() => onSelectDiary(diary.id)}
+              onClick={() => openDiary(diary.id)}
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('application/x-diary-id', diary.id);
@@ -548,13 +562,15 @@ export const DiaryList: React.FC<DiaryListProps> = ({
                     className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
                     style={{ color: 'var(--aurora-primary)' }}
                   >
-                    {diary.title || t('Untitled')}
+                    {isSearching && diary.title
+                      ? <Highlighted segments={highlightTerms(diary.title, terms)} />
+                      : diary.title || t('Untitled')}
                   </h3>
                   <div className="diary-row-actions flex shrink-0 items-center gap-0.5">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        openMoveModal(diary);
+                        setMovingDiary(diary);
                       }}
                       className="diary-row-action rounded-lg p-1.5 transition-colors duration-150 active:scale-95"
                       title={t('Move to Folder')}
@@ -577,9 +593,9 @@ export const DiaryList: React.FC<DiaryListProps> = ({
                 </div>
                 <p
                   className="mb-1.5 line-clamp-2 text-[13px] leading-relaxed"
-                  style={{ color: previewText ? 'var(--aurora-secondary)' : 'var(--aurora-muted)' }}
+                  style={{ color: snippet || previewText ? 'var(--aurora-secondary)' : 'var(--aurora-muted)' }}
                 >
-                  {previewText || t('Nothing written yet')}
+                  {snippet ? <Highlighted segments={snippet} /> : previewText || t('Nothing written yet')}
                 </p>
                 <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--aurora-muted)' }}>
                   <span className="font-medium">{getDiaryWordCount(diary.content)} {t('words')}</span>
@@ -593,48 +609,14 @@ export const DiaryList: React.FC<DiaryListProps> = ({
         )}
       </div>
 
-      <Modal
-        isOpen={isMoveModalOpen}
-        onClose={() => {
-          setIsMoveModalOpen(false);
-          setMovingDiaryId(null);
-          setTargetFolderId(null);
-        }}
-        title={t('Move to Folder')}
-      >
-        <div className="mb-5">
-          <label className="block text-sm font-medium text-primary-700 mb-2">{t('Select destination folder')}</label>
-          <select
-            className="glimmer-field w-full px-4 py-2.5 rounded-apple text-primary-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none transition-all duration-200"
-            value={targetFolderId ?? ''}
-            onChange={(e) => setTargetFolderId(e.target.value || null)}
-          >
-            {/* 选这一项是把日记移出所有文件夹，不是「放进所有日记」。 */}
-            <option value="">不放进任何文件夹</option>
-            {folderOptions.map(folder => (
-              <option key={folder.id} value={folder.id}>
-                {'　'.repeat(folder.depth)}{folder.depth > 0 ? '↳ ' : ''}{folder.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex gap-3">
-          <Button onClick={handleMoveDiary} className="flex-1">
-            {t('Move')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setIsMoveModalOpen(false);
-              setMovingDiaryId(null);
-              setTargetFolderId(null);
-            }}
-            className="flex-1"
-          >
-            {t('Cancel')}
-          </Button>
-        </div>
-      </Modal>
+      {movingDiary && (
+        <MoveDiaryModal
+          diary={movingDiary}
+          folders={folders}
+          onMove={(folderId) => onMoveDiary(movingDiary.id, folderId)}
+          onClose={() => setMovingDiary(null)}
+        />
+      )}
 
       <Modal
         isOpen={isDeleteModalOpen}

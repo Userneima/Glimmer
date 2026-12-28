@@ -20,7 +20,8 @@ const translations: Record<string, string> = {
   'Editing the new diary template. Changes save automatically and apply to the next new diary.': '正在编辑新日记模板。改动自动保存，从下一篇新日记开始生效。',
   'Restore default': '恢复默认',
   'Done': '完成',
-  'Restore the default template? Your changes to the template will be lost. Diaries you have already written stay the same.': '把模板恢复成默认的「流水账 + 今日计划」？当前模板的改动会丢失，已经写好的日记不受影响。',
+  'Restore the default template?': '恢复默认模板？',
+  'Your changes to the template will be lost. Diaries you have already written stay the same.': '模板会变回默认的「流水账 + 今日计划」，你对模板的改动会丢失。已经写好的日记不受影响。',
   'System Document': '系统文档',
   'Long-term Master': '长期任务',
   'Leave blank to use date only': '留空则新日记标题仅保留日期',
@@ -129,8 +130,6 @@ const translations: Record<string, string> = {
   'Are you sure you want to delete this folder? Subfolders will also be deleted, and diaries in them will be moved to "All Diaries".': '确认删除此文件夹吗？它下面的子文件夹也会被删除，里面的日记会移动到「所有日记」。',
   'Change color': '更改颜色',
     'Move to Folder': '移动到文件夹',
-    'Select destination folder': '选择目标文件夹',
-    'Move': '移动',
   'Folders': '文件夹',
   'Folder name': '文件夹名称',
   'Create': '创建',
@@ -189,15 +188,12 @@ const translations: Record<string, string> = {
   'Back to editor': '回到编辑器',
   'Export': '导出',
   'Export completed': '导出完成',
-  'Diary moved successfully': '日记移动成功',
-  'Export All Data': '导出全部数据',
   'Backups': '备份记录',
   'No backups found': '未找到备份',
   'Backup created at': '备份时间：',
   'Backup data': '备份数据',
   'Restore backup': '还原备份',
   'Download backup': '下载备份',
-  'This will replace existing data. Are you sure?': '这将替换现有数据，确定要继续吗？',
 
   // Formats & Export messages
   'Markdown': 'Markdown',
@@ -210,7 +206,6 @@ const translations: Record<string, string> = {
   // Import modal extras
   'Import JSON': '导入 JSON',
   'Supported formats list': 'JSON、Markdown（.md）、HTML、TXT、Word（.docx）、PDF',
-  'Enter URL:': '请输入网址：',
 
   // Editor toolbar
   'Undo': '撤销',

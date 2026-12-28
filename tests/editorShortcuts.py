@@ -111,7 +111,7 @@ with sync_playwright() as playwright:
 
     settings("快捷键")
     listed = page.locator("dl dt").all_inner_texts()
-    assert set(keys) | {"普通正文", "缩进", "撤回缩进", "撤销", "重做"} == set(listed), listed
+    assert set(keys) | {"普通正文", "缩进", "撤回缩进", "撤销", "重做", "搜索日记", "加链接 / 改链接"} == set(listed), listed
     page.wait_for_timeout(300)
     if shots:
         page.screenshot(path=shots + "/shortcuts.png")

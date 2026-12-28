@@ -25,6 +25,7 @@ const DATA_KEY_PREFIXES = [
   'glimmer-color-auto-bold',
   'glimmer-default-text-color',
   'glimmer-shortcuts',
+  'glimmer-sidebar-pinned',
 ];
 
 const BACKUP_KEY_PREFIX = 'diaries_backups';

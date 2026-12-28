@@ -18,9 +18,11 @@
 - 页面总装配：`src/components/Layout/AppLayout.tsx`
 - 桌面左侧栏：`src/components/Layout/DesktopLeftSidebar.tsx`
 - 日记列表：`src/components/Sidebar/DiaryList.tsx`
-- 文件夹：`src/components/Sidebar/FolderTree.tsx`
+- 文件夹：`src/components/Sidebar/FolderTree.tsx`；移动日记窗口在 `MoveDiaryModal.tsx`
 - 待办：只存在于日记正文的勾选框里；勾选框的空/勾/叉三态在 `src/components/Editor/taskItemMark.ts`，跨日挪移见 `src/utils/diaryTaskCarryover.ts`
-- 编辑器：`src/components/Editor/Editor.tsx`、`src/components/Editor/EditorToolbar.tsx`
+- 编辑器：`src/components/Editor/Editor.tsx`、`src/components/Editor/EditorToolbar.tsx`；切换日记时的撤销、光标和滚动在 `diarySwitch.ts`，链接浮条在 `LinkMenu.tsx`
+- 搜索：匹配和摘要在 `src/utils/diarySearch.ts`，正文高亮在 `src/components/Editor/transientHighlights.ts`；应用级快捷键在 `src/hooks/useAppShortcuts.ts`
+- 确认弹窗：`src/utils/dialogs.ts` 的 `confirmDialog`，画面在 `src/components/UI/ConfirmHost.tsx`
 - 日记上方的「长期在做」横条：`src/components/Editor/LongTermFocusStrip.tsx`，从长期任务文档读清单的逻辑在 `src/utils/longTermFocus.ts`；每行的「几件没收尾」解析在 `src/utils/progressFeed.ts`，桌面端读本机进展服务在 `src/utils/progressFeedBridge.ts` 和 `src-tauri/src/progress_feed.rs`
 - Claude 改文档的收件箱：核对规则 `src/utils/agentChanges.ts`，桌面端读取和执行 `src/hooks/useAgentInbox.ts`，文件读写 `src-tauri/src/agent_inbox.rs`，Claude 用的命令 `scripts/agent-change.mjs`
 - 本地存储：`src/utils/storage.ts`

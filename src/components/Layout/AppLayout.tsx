@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Analytics } from "@vercel/analytics/react";
 import { useDiaries } from '../../hooks/useDiaries';
 import { useFolders } from '../../hooks/useFolders';
@@ -10,6 +11,8 @@ import { Editor } from '../Editor/Editor';
 import { DiaryHeader } from '../Editor/DiaryHeader';
 import { TaskCarryoverPrompt } from '../Editor/TaskCarryoverPrompt';
 import { CarryoverUndoStrip } from '../Editor/CarryoverUndoStrip';
+import type { FocusRequest, SearchJump } from '../Editor/diarySwitch';
+import { useAppShortcuts } from '../../hooks/useAppShortcuts';
 import { DayCalendarStrip } from '../Editor/DayCalendarStrip';
 import { LongTermFocusStrip } from '../Editor/LongTermFocusStrip';
 import { TrashModal } from '../UI/TrashModal';
@@ -19,6 +22,7 @@ import { Button } from '../UI/Button';
 import { SettingsModal } from '../UI/SettingsModal';
 import { DesktopUpdateNotice } from '../UI/DesktopUpdateNotice';
 import { BookOpen, Settings, Menu, X, ChevronLeft, ChevronRight, Upload, Download, Moon, Sun } from 'lucide-react';
+import { ConfirmHost } from '../UI/ConfirmHost';
 import { ToastHost } from '../UI/ToastHost';
 import { getDiaryWordCount } from '../../utils/text';
 import { atNoon, diaryDay, isSameDay, startOfDay } from '../../utils/date';
@@ -27,6 +31,9 @@ import { CloudLoginReminder } from '../UI/CloudLoginReminder';
 import { DesktopStoreWarning } from '../UI/DesktopStoreWarning';
 import { useAuth } from '../../context/useAuth';
 import { showToast, getErrorMessage } from '../../utils/toast';
+import { confirmDialog } from '../../utils/dialogs';
+import { searchTerms } from '../../utils/diarySearch';
+import { getUiSetting, setUiSetting } from '../../utils/uiSetting';
 import { syncManager } from '../../utils/syncManager';
 import { isLongTermMasterDiary, isSystemDiary } from '../../utils/diarySystem';
 import { TEMPLATE_DIARY_ID } from '../../types';
@@ -47,6 +54,8 @@ import { planMonthFolder } from '../../utils/monthFolder';
 
 import { t } from '../../i18n';
 import type { AppearanceSettings } from '../../types/settings';
+
+const SIDEBAR_PINNED_KEY = 'glimmer-sidebar-pinned';
 
 type AppLayoutProps = {
   theme: 'light' | 'dark';
@@ -109,7 +118,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLeftSidebarExpanded, setIsLeftSidebarExpanded] = useState(false);
-  const [isLeftSidebarPinned, setIsLeftSidebarPinned] = useState(false);
+  const [isLeftSidebarPinned, setIsLeftSidebarPinned] = useState(() => getUiSetting(SIDEBAR_PINNED_KEY) === 'on');
+  const handleSidebarPinnedChange = useCallback((pinned: boolean) => {
+    setIsLeftSidebarPinned(pinned);
+    setUiSetting(SIDEBAR_PINNED_KEY, pinned ? 'on' : 'off');
+  }, []);
   const [isDiaryListCollapsed, setIsDiaryListCollapsed] = useState(() => {
     try {
       return localStorage.getItem('diary-list-collapsed') === 'true';
@@ -135,7 +148,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
   
   // Long-term idea navigation
   const [showTrash, setShowTrash] = useState(false);
-  const [highlightRange, setHighlightRange] = useState<{ from: number; to: number } | undefined>(undefined);
 
   // 左侧选中哪个文件夹：
   // - 刚打开时，选当前这篇日记所在的文件夹（没有就选最新建的那个）；只选这一次。
@@ -168,15 +180,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [currentView, setCurrentView] = useState<'editor' | 'diaryList'>('editor');
 
-  const handleSelectDiary = useCallback((
-    diaryId: string,
-    options?: {
-      highlightRange?: { from: number; to: number };
-    },
-  ) => {
-    setHighlightRange(options?.highlightRange);
-    setCurrentDiaryId(diaryId);
-  }, [setCurrentDiaryId]);
+  const handleSelectDiary = setCurrentDiaryId;
+
+  const activeSearchTerms = useMemo(() => searchTerms(searchQuery), [searchQuery]);
+  const [searchJump, setSearchJump] = useState<SearchJump | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+
+  // 从列表打开：正在搜的时候直接翻到命中的那一处。
+  const handleOpenFromList = (diaryId: string) => {
+    handleSelectDiary(diaryId);
+    if (activeSearchTerms.length > 0) setSearchJump({ diaryId, to: 'best' });
+  };
+  const handleSearchStep = (to: 'next' | 'previous') => {
+    if (currentDiaryId) setSearchJump({ diaryId: currentDiaryId, to });
+  };
+  const handleTitleEnter = () => {
+    if (currentDiaryId) setFocusRequest({ diaryId: currentDiaryId, at: 'start' });
+  };
 
   const openExportModal = useCallback((initialType: 'current' | 'all' = 'all') => {
     setExportModalInitialType(initialType);
@@ -248,10 +268,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
       ));
       if (existing) {
         handleSelectDiary(existing.id);
+        setCurrentView('editor');
         showToast(t('A diary already exists for that day. Opened it.'));
         return;
       }
     }
+
+    // 新的一篇不含搜索词，留着搜索它就不在列表里。
+    searchDiaries('');
+    setCurrentView('editor');
+    const open = (folderId: string | null) => {
+      const diary = createDiary(folderId, options);
+      setFocusRequest({ diaryId: diary.id, at: 'firstEmptyLine' });
+    };
 
     const plan = planMonthFolder(folders, targetDay);
     const options = day === undefined
@@ -263,18 +292,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
         };
 
     if (plan.kind === 'none') {
-      createDiary(selectedFolderId, options);
+      open(selectedFolderId);
       return;
     }
     const folderId = plan.kind === 'existing' ? plan.folderId : createFolder(plan.name, plan.parentId).id;
-    createDiary(folderId, options);
+    open(folderId);
     // 切到那个月份文件夹，刚建的日记就在中间列表里，不会像被藏起来一样。
     setSelectedFolderId(folderId);
   };
 
+  useAppShortcuts({
+    search: () => {
+      // 马上画出来再给焦点：紧跟着打的字要进搜索框，不能落进正文。
+      flushSync(() => {
+        setIsDiaryListCollapsed(false);
+        setCurrentView('diaryList');
+        setIsSidebarOpen(false);
+      });
+      const input = document.querySelector<HTMLInputElement>('[data-diary-search]');
+      input?.focus();
+      input?.select();
+    },
+    newDiary: () => handleCreateDiary(),
+  });
+
   // 模板日记不在列表里，打开它之前记下正在看的那篇，点「完成」时回去。
   const templateReturnIdRef = useRef<string | null>(null);
-  // 恢复默认是在同一篇里整体换正文，编辑器按 key 重建才能显示新内容。
+  // 恢复默认是在同一篇里整体换正文，换一份撤销记录，免得撤销出半新半旧的模板。
   const [templateEditorVersion, setTemplateEditorVersion] = useState(0);
 
   const handleOpenTemplateDiary = useCallback(() => {
@@ -299,10 +343,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
     setCurrentDiaryId(latest ? latest.id : null);
   }, [allDiaries, setCurrentDiaryId]);
 
-  const handleResetTemplateDiary = useCallback(() => {
-    if (!window.confirm(t('Restore the default template? Your changes to the template will be lost. Diaries you have already written stay the same.'))) {
-      return;
-    }
+  const handleResetTemplateDiary = useCallback(async () => {
+    const confirmed = await confirmDialog({
+      title: t('Restore the default template?'),
+      body: [t('Your changes to the template will be lost. Diaries you have already written stay the same.')],
+      confirmLabel: t('Restore default'),
+      danger: true,
+    });
+    if (!confirmed) return;
     updateDiary(TEMPLATE_DIARY_ID, {
       title: DEFAULT_TEMPLATE_DIARY_TITLE,
       content: DEFAULT_TEMPLATE_DIARY_CONTENT,
@@ -320,6 +368,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
     const target = allDiaries.find((diary) => diary.id === id);
     return !target || !isSystemDiary(target);
   }, [allDiaries]);
+
+  const handleMoveDiary = (id: string, folderId: string | null) => {
+    const diary = allDiaries.find((item) => item.id === id);
+    if (!diary || isSystemDiary(diary)) return;
+    const from = diary.folderId ?? null;
+    const name = folders.find((folder) => folder.id === folderId)?.name;
+    if (from === folderId) {
+      showToast(name ? `这篇已经在「${name}」里了` : '这篇本来就不在任何文件夹里');
+      return;
+    }
+    moveDiary(id, folderId);
+    showToast(name ? `已移到「${name}」` : '已移出文件夹', 'success', 6000, {
+      label: '撤销',
+      onClick: () => moveDiary(id, from),
+    });
+  };
 
   const handleCreateFolder = (name: string, parentId: string | null) => {
     createFolder(name, parentId);
@@ -357,14 +421,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
     () => diaries.filter((diary) => !diary.isTemplateDiary),
     [diaries]
   );
-  // 列表头「共 Y 篇」用全部日记数；搜索后 diaries 已被过滤，不能拿它当总数。
-  const totalDiaryCount = useMemo(
-    () => allDiaries.filter((diary) => !diary.isTemplateDiary).length,
+  // 列表头「共 Y 篇」和「导出全部」用全部日记；搜索后 diaries 已被过滤，不能拿它当全部。
+  const allVisibleDiaries = useMemo(
+    () => allDiaries.filter((diary) => !diary.isTemplateDiary),
     [allDiaries]
   );
+  const totalDiaryCount = allVisibleDiaries.length;
 
   const diaryContent = currentDiary?.content ?? '';
   const wordCount = getDiaryWordCount(diaryContent);
+  // 撤销记录按它分开：属于某个账号的某一篇，恢复默认模板之后另起一份。
+  const documentKey = [
+    localDataUserId ?? 'local',
+    currentDiaryId,
+    currentDiary?.isTemplateDiary ? templateEditorVersion : 0,
+  ].join(':');
   const taskCarryoverSuggestion = getTaskCarryoverSuggestion(allDiaries, currentDiary);
 
   // 最近一次挪移的现场，撤销时用。只在挪进去的那篇日记上显示撤销条，关掉或刷新后不再能撤销。
@@ -482,11 +553,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
             userEmail={user?.email ?? null}
             onSignIn={requestSignIn}
             onExpandChange={setIsLeftSidebarExpanded}
-            onPinnedChange={setIsLeftSidebarPinned}
+            onPinnedChange={handleSidebarPinnedChange}
             onCreateFolder={handleCreateFolder}
             onUpdateFolder={handleUpdateFolder}
             onDeleteFolder={handleDeleteFolder}
-            onMoveDiary={moveDiary}
+            onMoveDiary={handleMoveDiary}
             canMoveDiary={canMoveDiaryToFolder}
             onSelectFolder={setSelectedFolderId}
             onRetrySync={handleRetrySync}
@@ -501,10 +572,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
               <DiaryList
                 diaries={visibleDiaries}
                 currentDiaryId={currentDiaryId}
-                onSelectDiary={handleSelectDiary}
+                onSelectDiary={handleOpenFromList}
+                onSearchStep={handleSearchStep}
                 onCreateDiary={handleCreateDiary}
                 onDeleteDiary={deleteDiary}
-                onMoveDiary={moveDiary}
+                onMoveDiary={handleMoveDiary}
                 searchQuery={searchQuery}
                 onSearch={searchDiaries}
                 selectedFolderId={selectedFolderId}
@@ -534,13 +606,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
             <div className="flex min-w-0 flex-1 flex-col">
             {currentDiary ? (
               <div
-                key={currentDiary.id}
                 className="editor-page-scroll min-h-0 flex-1 overflow-y-auto"
                 data-editor-scroll
               >
+                <React.Fragment key={currentDiary.id}>
                 <DiaryHeader
                   diary={currentDiary}
                   onTitleChange={handleTitleChange}
+                  onTitleEnter={handleTitleEnter}
                   onExport={() => openExportModal('current')}
                   onFinishTemplate={handleFinishTemplateDiary}
                   onResetTemplate={handleResetTemplateDiary}
@@ -569,16 +642,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                     onOpenSource={handleOpenTaskCarryoverSource}
                   />
                 ) : null}
-                {/* key 换日记就重建编辑器：撤销栈属于某一篇日记，不能跨篇共享，
-                    否则 Ctrl+Z 会把上一篇的正文搬进来。 */}
+                </React.Fragment>
+                {/* 编辑器不随日记重建：每篇自己的撤销记录、光标和滚动位置在里面切换。 */}
                 <Editor
-                  key={currentDiary.isTemplateDiary ? `${currentDiary.id}:${templateEditorVersion}` : currentDiary.id}
+                  diaryId={currentDiary.id}
+                  documentKey={documentKey}
+                  searchTerms={activeSearchTerms}
+                  searchJump={searchJump}
+                  focusRequest={focusRequest}
                   content={diaryContent}
                   onChange={handleContentChange}
                   editable={true}
                   wordCount={wordCount}
                   editedAt={currentDiary.updatedAt}
-                  highlightRange={highlightRange}
                   scrollWithPage
                 />
               </div>
@@ -666,8 +742,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
           </div>
 
           {/* 主内容区：和桌面版一样，标题、横栏、正文在同一个滚动容器里 */}
-          <div className="editor-page-scroll flex-1 overflow-auto" data-editor-scroll>
-            {currentView === 'editor' ? (
+          <div className={currentView === 'editor' ? 'editor-page-scroll flex-1 overflow-auto' : 'hidden'} data-editor-scroll>
               <div className="glimmer-panel min-h-full flex flex-col">
                 {currentDiary ? (
                   <>
@@ -675,6 +750,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                       diary={currentDiary}
                       isMobile
                       onTitleChange={handleTitleChange}
+                      onTitleEnter={handleTitleEnter}
                       onExport={() => openExportModal('current')}
                       onFinishTemplate={handleFinishTemplateDiary}
                       onResetTemplate={handleResetTemplateDiary}
@@ -708,7 +784,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                       ) : null}
                       <div className="flex-1">
                         <Editor
-                          key={currentDiary.isTemplateDiary ? `${currentDiary.id}:${templateEditorVersion}` : currentDiary.id}
+                          diaryId={currentDiary.id}
+                          documentKey={documentKey}
+                          searchTerms={activeSearchTerms}
+                          searchJump={searchJump}
+                          focusRequest={focusRequest}
                           content={diaryContent}
                           onChange={handleContentChange}
                           editable={true}
@@ -752,22 +832,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="h-full flex flex-col">
-
-                
+          </div>
+          {currentView === 'diaryList' && (
+              <div className="min-h-0 flex-1 flex flex-col">
                 {/* 日记列表内容 */}
                 <div className="flex-1 overflow-auto">
                   <DiaryList
                     diaries={visibleDiaries}
                     currentDiaryId={currentDiaryId}
                     onSelectDiary={(id) => {
-                      handleSelectDiary(id);
+                      handleOpenFromList(id);
                       setCurrentView('editor');
                     }}
+                    onSearchStep={handleSearchStep}
                     onCreateDiary={handleCreateDiary}
                     onDeleteDiary={deleteDiary}
-                    onMoveDiary={moveDiary}
+                    onMoveDiary={handleMoveDiary}
                     searchQuery={searchQuery}
                     onSearch={searchDiaries}
                     selectedFolderId={selectedFolderId}
@@ -776,8 +856,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                   />
                 </div>
               </div>
-            )}
-          </div>
+          )}
         </div>
       )}
 
@@ -811,7 +890,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                 onCreateFolder={handleCreateFolder}
                 onUpdateFolder={handleUpdateFolder}
                 onDeleteFolder={handleDeleteFolder}
-                onMoveDiary={moveDiary}
+                onMoveDiary={handleMoveDiary}
                 canMoveDiary={canMoveDiaryToFolder}
                 selectedFolderId={selectedFolderId}
                 trashCount={trashedDiaries.length}
@@ -852,7 +931,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
       <ExportModal
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
-        diaries={visibleDiaries}
+        diaries={allVisibleDiaries}
         currentDiary={currentDiary}
         initialExportType={exportModalInitialType}
       />
@@ -860,14 +939,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
       <ImportModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
-        onImportDiaries={(d, opts) => {
-          importDiaries(d, opts);
+        onImportDiaries={(d) => {
+          importDiaries(d);
           window.setTimeout(() => {
             void runMajorLocalBackup();
           }, 1000);
         }}
-        onImportFolders={(f, opts) => {
-          importFolders(f, opts);
+        onImportFolders={(f) => {
+          importFolders(f);
           window.setTimeout(() => {
             void runMajorLocalBackup();
           }, 1000);
@@ -885,6 +964,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
         appearance={appearance}
       />
 
+      <ConfirmHost />
       <ToastHost />
       <DesktopUpdateNotice />
     </div>

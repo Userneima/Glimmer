@@ -1,17 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FileText, Code, FileJson, FileType, File, Check, FolderOpen, Files } from 'lucide-react';
-import { ActionMenu } from './ActionMenu';
 import type { Diary } from '../../types';
 import { Modal } from '../UI/Modal';
 import { Button } from './Button';
 import { t } from '../../i18n';
-import { storage } from '../../utils/storage';
 import { showToast } from '../../utils/toast';
 import {
   type ExportFileMode,
   type ExportFormat,
   buildExportEntries,
-  saveBlobWithPicker,
   saveExportEntries,
 } from '../../utils/export';
 
@@ -58,31 +55,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
         : 'hover:bg-gray-50 text-gray-700'
     }`;
-
-  const exportAllData = async (formatOverride?: 'json' | 'markdown' | 'html') => {
-    try {
-      const targetFormat = formatOverride ?? 'json';
-      if (targetFormat === 'json') {
-        const all = storage.getAllData();
-        await saveBlobWithPicker({
-          filename: `all_data_${Date.now()}.json`,
-          blob: new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' }),
-        });
-      } else {
-        const all = storage.getAllData();
-        const allDiaries = all.diaries ?? diaries;
-        const entries = await buildExportEntries(allDiaries, targetFormat, 'combined');
-        await saveExportEntries(entries);
-      }
-      showToast(t('Export completed'), 'success');
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-      console.error('exportAllData failed', err);
-      showToast(t('Export failed. Please try again.'), 'error');
-    }
-  };
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -271,22 +243,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               ? t('When supported, you can pick a folder for separate diary files.')
               : t('When supported, you can choose where to save the exported file.')}
           </p>
+          {exportType === 'all' && (
+            <p className="mt-1 text-xs text-slate-500">想留一份以后能还原的备份，用「设置 → 数据安全」里的「导出完整备份」。</p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 pt-4">
-          <div className="mr-auto">
-            <ActionMenu
-              title={t('Export All Data')}
-              label={t('Export All Data')}
-              menuAlign="left"
-              menuPlacement="up"
-              items={[
-                { label: 'JSON', onClick: () => void exportAllData('json') },
-                { label: t('Markdown'), onClick: () => void exportAllData('markdown') },
-                { label: t('HTML'), onClick: () => void exportAllData('html') },
-              ]}
-            />
-          </div>
+        <div className="flex items-center justify-end gap-2 pt-4">
           <Button variant="secondary" onClick={onClose}>
             {t('Cancel')}
           </Button>

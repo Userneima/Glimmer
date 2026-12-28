@@ -15,6 +15,7 @@
 - 不要把窗口做成独立视觉实验；大小、密度、配色要和主产品比例匹配。
 - 导入导出不能破坏本地数据，失败反馈要说明下一步，不只报错。
 - Web-only 和 desktop-only 能力必须能安全降级。
+- 确认用 `src/utils/dialogs.ts` 的 `confirmDialog`。浏览器自带的 `confirm` / `prompt` 在桌面版不弹窗，按钮会点了没反应。
 
 ## 验证
 

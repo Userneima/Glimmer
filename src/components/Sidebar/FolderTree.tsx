@@ -5,7 +5,6 @@ import { Button } from '../UI/Button';
 import { Modal } from '../UI/Modal';
 import { Input } from '../UI/Input';
 import { t } from '../../i18n';
-import { showToast } from '../../utils/toast';
 
 interface FolderTreeProps {
   folders: Folder[];
@@ -58,7 +57,6 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
       return;
     }
     onMoveDiary(diaryId, folderId);
-    showToast(t('Diary moved successfully'), 'success');
     setDragOverTarget(null);
   };
 

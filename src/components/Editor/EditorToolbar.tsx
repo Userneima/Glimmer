@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Editor, useEditorState } from '@tiptap/react';
+import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import {
   Heading1,
@@ -44,6 +45,16 @@ type OrderedListInfo = {
   pos: number;
   start: number;
   itemCount: number;
+};
+
+// A task list inside a bullet list is a task list: only the closest one is lit.
+const getInnermostList = (editor: Editor): string | null => {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const { name } = $from.node(depth).type;
+    if (name === 'bulletList' || name === 'orderedList' || name === 'taskList') return name;
+  }
+  return null;
 };
 
 const getOrderedListAtSelection = (editor: Editor): OrderedListInfo | null => {
@@ -187,6 +198,19 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
     },
   });
 
+  // The toolbar does not re-render when only the caret moves, so what is lit has
+  // to come from here and not from editor.isActive() while rendering.
+  const active = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => ({
+      headingLevel: [1, 2, 3, 4, 5, 6].find((level) => currentEditor.isActive('heading', { level })) ?? 0,
+      list: getInnermostList(currentEditor),
+      quote: currentEditor.isActive('blockquote'),
+      canUndo: undoDepth(currentEditor.state) > 0,
+      canRedo: redoDepth(currentEditor.state) > 0,
+    }),
+  });
+
   const maxUsedHeading = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => {
@@ -240,10 +264,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
       <div className="glimmer-content-column editor-toolbar-inner">
         <div className="editor-toolbar-tools" role="toolbar" aria-label={t('Formatting')}>
           <div className="editor-toolbar-group">
-            <ToolbarButton onClick={() => editor.chain().focus().undo().run()} title={withShortcut(t('Undo'), 'undo')}>
+            <ToolbarButton onClick={() => editor.chain().focus().undo().run()} disabled={!active.canUndo} title={withShortcut(t('Undo'), 'undo')}>
               <Undo size={16} strokeWidth={1.75} />
             </ToolbarButton>
-            <ToolbarButton onClick={() => editor.chain().focus().redo().run()} title={withShortcut(t('Redo'), 'redo')}>
+            <ToolbarButton onClick={() => editor.chain().focus().redo().run()} disabled={!active.canRedo} title={withShortcut(t('Redo'), 'redo')}>
               <Redo size={16} strokeWidth={1.75} />
             </ToolbarButton>
           </div>
@@ -253,7 +277,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
               <ToolbarButton
                 key={level}
                 onClick={() => editor.chain().focus().toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()}
-                isActive={editor.isActive('heading', { level })}
+                isActive={active.headingLevel === level}
                 title={withShortcut(t(`Heading ${level}`), `heading${level}` as ShortcutId)}
               >
                 {renderHeadingIcon(level)}
@@ -264,14 +288,14 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
           <div className="editor-toolbar-group">
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleBulletList().run()}
-              isActive={editor.isActive('bulletList')}
+              isActive={active.list === 'bulletList'}
               title={withShortcut(t('Bullet List'), 'bulletList')}
             >
               <List size={16} strokeWidth={1.75} />
             </ToolbarButton>
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleOrderedList().run()}
-              isActive={editor.isActive('orderedList')}
+              isActive={active.list === 'orderedList'}
               title={withShortcut(t('Ordered List'), 'orderedList')}
             >
               <ListOrdered size={16} strokeWidth={1.75} />
@@ -299,7 +323,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
             )}
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleTaskList().run()}
-              isActive={editor.isActive('taskList')}
+              isActive={active.list === 'taskList'}
               title={withShortcut(t('Task List'), 'taskList')}
             >
               <CheckSquare size={16} strokeWidth={1.75} />
@@ -315,7 +339,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor, wordCount,
           <div className="editor-toolbar-group">
             <ToolbarButton
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              isActive={editor.isActive('blockquote')}
+              isActive={active.quote}
               title={withShortcut(t('Quote'), 'quote')}
             >
               <Quote size={16} strokeWidth={1.75} />
