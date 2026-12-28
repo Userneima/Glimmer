@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Folder as FolderIcon,
-  Lock,
-  LockOpen,
   Moon,
+  PanelLeftClose,
+  Pin,
   Settings,
   Sun,
 } from 'lucide-react';
-import type { Folder } from '../../types';
+import type { Diary, Folder } from '../../types';
 import { t } from '../../i18n';
 import { FolderTree } from '../Sidebar/FolderTree';
 import { CloudSyncStatus } from '../UI/CloudSyncStatus';
@@ -16,6 +16,7 @@ type DesktopLeftSidebarProps = {
   isPinned: boolean;
   isExpanded: boolean;
   folders: Folder[];
+  diaries: Diary[];
   selectedFolderId: string | null;
   trashCount: number;
   onOpenTrash: () => void;
@@ -36,11 +37,6 @@ type DesktopLeftSidebarProps = {
   onToggleTheme: () => void;
 };
 
-const iconButtonStyle = {
-  color: 'var(--aurora-secondary)',
-  backgroundColor: 'transparent',
-};
-
 /** 悬停展开前等一小会儿，鼠标只是路过窗口左边缘时不展开。 */
 const HOVER_EXPAND_DELAY_MS = 180;
 
@@ -55,20 +51,11 @@ const isDiaryDrag = (event: { dataTransfer: DataTransfer | null }) => (
   event.dataTransfer?.types.includes('application/x-diary-id') ?? false
 );
 
-const handleIconEnter = (event: React.MouseEvent<HTMLButtonElement>) => {
-  event.currentTarget.style.backgroundColor = 'var(--glimmer-surface-active)';
-  event.currentTarget.style.color = 'var(--aurora-accent)';
-};
-
-const handleIconLeave = (event: React.MouseEvent<HTMLButtonElement>) => {
-  event.currentTarget.style.backgroundColor = 'transparent';
-  event.currentTarget.style.color = 'var(--aurora-secondary)';
-};
-
 export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
   isPinned,
   isExpanded,
   folders,
+  diaries,
   selectedFolderId,
   trashCount,
   onOpenTrash,
@@ -210,6 +197,7 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
       <div className="min-h-0 flex-1 overflow-hidden">
         <FolderTree
           folders={folders}
+          diaries={diaries}
           onCreateFolder={onCreateFolder}
           onUpdateFolder={onUpdateFolder}
           onDeleteFolder={onDeleteFolder}
@@ -219,52 +207,50 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
           onSelectFolder={onSelectFolder}
           trashCount={trashCount}
           onOpenTrash={onOpenTrash}
+          headerExtra={
+            // 固定 / 收起侧栏是这块面板自己的事，放在它的标题栏上。
+            <button
+              type="button"
+              onClick={isPinned ? handleUnpin : () => onPinnedChange(true)}
+              className="glimmer-sidebar-icon"
+              title={isPinned ? t('Collapse sidebar') : t('Keep sidebar open')}
+              aria-label={isPinned ? t('Collapse sidebar') : t('Keep sidebar open')}
+            >
+              {isPinned ? <PanelLeftClose size={16} strokeWidth={1.75} /> : <Pin size={16} strokeWidth={1.75} />}
+            </button>
+          }
         />
       </div>
 
-      <div className="glimmer-panel-header mt-auto border-t">
-        {showCloudStatus && (
-          <div className="px-3 py-2" style={{ borderBottom: '1px solid var(--glimmer-border)' }}>
+      {/* 底部一行：左边同步状态（写明现在怎样），右边主题和设置。 */}
+      <div className="glimmer-panel-header mt-auto flex items-center gap-1 border-t px-2 py-1.5">
+        <div className="min-w-0 flex-1">
+          {showCloudStatus && (
             <CloudSyncStatus
               userEmail={userEmail}
               onRetry={onRetrySync}
               onSignIn={onSignIn}
             />
-          </div>
-        )}
-
-        <div className="p-2 flex justify-between items-center">
-          <button
-            onClick={onToggleTheme}
-            className="p-2 rounded-xl transition-all duration-200 active:scale-95"
-            style={iconButtonStyle}
-            onMouseEnter={handleIconEnter}
-            onMouseLeave={handleIconLeave}
-            title={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
-          >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-          <button
-            onClick={onOpenSettings}
-            className="p-2 rounded-xl transition-all duration-200 active:scale-95"
-            style={iconButtonStyle}
-            onMouseEnter={handleIconEnter}
-            onMouseLeave={handleIconLeave}
-            title={t('Settings')}
-          >
-            <Settings size={16} />
-          </button>
-          <button
-            onClick={isPinned ? handleUnpin : () => onPinnedChange(true)}
-            className="p-2 rounded-xl transition-all duration-200 active:scale-95"
-            style={iconButtonStyle}
-            onMouseEnter={handleIconEnter}
-            onMouseLeave={handleIconLeave}
-            title={isPinned ? t('Unpin') : t('Pin')}
-          >
-            {isPinned ? <Lock size={16} /> : <LockOpen size={16} />}
-          </button>
+          )}
         </div>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="glimmer-sidebar-icon"
+          title={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+          aria-label={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+        >
+          {theme === 'dark' ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+        </button>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="glimmer-sidebar-icon"
+          title={t('Settings')}
+          aria-label={t('Settings')}
+        >
+          <Settings size={16} strokeWidth={1.75} />
+        </button>
       </div>
     </>
   );
@@ -291,15 +277,16 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
           inert={isOverlay ? true : undefined}
           aria-hidden={isOverlay ? true : undefined}
         >
-          <div className="glimmer-panel-header flex flex-col">
+          <div className="glimmer-panel-header flex h-12 w-12 items-center justify-center">
             <button
               ref={folderButtonRef}
+              type="button"
               onClick={openImmediately}
-              className="w-12 h-12 flex items-center justify-center"
-              style={{ color: 'var(--aurora-accent)' }}
+              className="glimmer-sidebar-icon"
               title={t('Folders')}
+              aria-label={t('Folders')}
             >
-              <FolderIcon size={14} />
+              <FolderIcon size={16} strokeWidth={1.75} />
             </button>
           </div>
 
@@ -314,24 +301,22 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
                 />
               )}
               <button
+                type="button"
                 onClick={onToggleTheme}
-                className="p-2 rounded-xl transition-all duration-200 active:scale-95"
-                style={iconButtonStyle}
-                onMouseEnter={handleIconEnter}
-                onMouseLeave={handleIconLeave}
+                className="glimmer-sidebar-icon"
                 title={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+                aria-label={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
               >
-                {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+                {theme === 'dark' ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
               </button>
               <button
+                type="button"
                 onClick={onOpenSettings}
-                className="p-2 rounded-xl transition-all duration-200 active:scale-95"
-                style={iconButtonStyle}
-                onMouseEnter={handleIconEnter}
-                onMouseLeave={handleIconLeave}
+                className="glimmer-sidebar-icon"
                 title={t('Settings')}
+                aria-label={t('Settings')}
               >
-                <Settings size={16} />
+                <Settings size={16} strokeWidth={1.75} />
               </button>
             </div>
           </div>
@@ -344,7 +329,17 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
 
       {/* 悬浮展开：从 48px 图标栏的左边缘伸出来，盖住日记列表，列表和正文都不动。 */}
       {isOverlay && (
-        <div ref={overlayRef} className="glimmer-panel glimmer-folder-overlay absolute inset-y-0 left-0 z-10 flex w-64 flex-col overflow-hidden border-r">
+        <div
+          ref={overlayRef}
+          className="glimmer-panel glimmer-folder-overlay absolute inset-y-0 left-0 z-10 flex w-64 flex-col overflow-hidden border-r"
+          // 用键盘 Tab 出浮层时收起；焦点去了弹窗（渲染在 body 里）时不收。
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (!(next instanceof Node) || rootRef.current?.contains(next)) return;
+            if (hasOpenDialog()) return;
+            onExpandChange(false);
+          }}
+        >
           {renderPanel()}
         </div>
       )}

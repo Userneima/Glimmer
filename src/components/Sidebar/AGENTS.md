@@ -4,7 +4,7 @@
 
 ## 接手入口
 
-- `DiaryList.tsx` 负责日记列表与搜索/排序后的卡片展示。
+- `DiaryList.tsx` 负责日记列表的头部、搜索、排序和按月分组；每一行的样子在 `DiaryRow.tsx`。
 - `FolderTree.tsx` 负责文件夹树。
 - `MoveDiaryModal.tsx` 是点一下就移动的文件夹选择窗。
 

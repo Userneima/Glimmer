@@ -938,9 +938,14 @@ input, textarea, select {
 }
 
 /* 日记列表：扁平行，靠分隔线和选中底色区分，不再用独立卡片 */
+/* 日记列表：一行 = 左边日期栏（几号 + 星期）+ 右边名字和两行预览。
+   移动、删除平时藏着，悬停时浮在右上角，不占名字的宽度。 */
 .glimmer-diary-row {
   position: relative;
-  padding: 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 14px 11px 10px;
   border-bottom: 1px solid var(--glimmer-border);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -955,28 +960,135 @@ input, textarea, select {
   box-shadow: inset 3px 0 0 var(--aurora-accent);
 }
 
+.diary-row-date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diary-row-day {
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--aurora-primary);
+}
+
+.diary-row-date.is-full {
+  width: 42px;
+}
+
+.diary-row-date.is-full .diary-row-day {
+  font-size: 14px;
+}
+
+.diary-row-weekday {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--aurora-muted);
+}
+
+.diary-row-date.is-inferred .diary-row-day {
+  font-weight: 500;
+  color: var(--aurora-muted);
+}
+
+.diary-row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.diary-row-name {
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--aurora-primary);
+}
+
+.diary-row-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 1px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--aurora-secondary);
+}
+
+/* 没起名字时预览顶到第一行，和日期的数字对齐。 */
+.diary-row-preview:first-child {
+  margin-top: 2px;
+}
+
+.diary-row-preview.is-empty {
+  color: var(--aurora-muted);
+}
+
 .glimmer-diary-row .diary-row-actions {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--glimmer-border);
+  border-radius: 9px;
+  background: var(--glimmer-surface-strong);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.08);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
 
 .glimmer-diary-row:hover .diary-row-actions,
-.glimmer-diary-row:focus-within .diary-row-actions {
+.glimmer-diary-row:focus-visible .diary-row-actions,
+.glimmer-diary-row .diary-row-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
 
-/* 触屏没有悬停：图标常显，否则删除和移动在手机、平板上没有入口。 */
+/* 触屏没有悬停：移动、删除换成一个「⋯」，点开再选，免得手指挨着整行点开时误点到删除。 */
+.diary-row-more {
+  display: none;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--aurora-muted);
+}
+
 @media (hover: none) {
   .glimmer-diary-row .diary-row-actions {
-    opacity: 1;
-    pointer-events: auto;
+    display: none;
+  }
+
+  .diary-row-more {
+    display: inline-flex;
+  }
+
+  .diary-row-body > :first-child {
+    padding-right: 28px;
   }
 }
 
 .glimmer-diary-row .diary-row-action {
+  display: flex;
+  padding: 5px;
+  border-radius: 7px;
   color: var(--aurora-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .glimmer-diary-row .diary-row-action:hover {
@@ -985,6 +1097,21 @@ input, textarea, select {
 
 .glimmer-diary-row .diary-row-action-danger:hover {
   color: var(--glimmer-task-dropped);
+}
+
+/* 按日期排时的月份标题，滚动时吸在列表顶上。 */
+.glimmer-diary-month {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 14px 6px;
+  border-bottom: 1px solid var(--glimmer-border);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--aurora-muted);
+  /* 面板本身半透明，标题吸顶时要用不透明的底，下面滚过的字才不会透上来。 */
+  background: linear-gradient(var(--glimmer-surface), var(--glimmer-surface)), var(--glimmer-editor-surface);
 }
 
 /* 文件夹树：和日记列表一套扁平行，靠缩进表示层级，不套卡片 */
@@ -1007,6 +1134,11 @@ input, textarea, select {
 
 .glimmer-folder-row.is-active {
   background: var(--glimmer-surface-active);
+  color: var(--aurora-accent);
+}
+
+/* 选中的文件夹被折在这一行里面。 */
+.glimmer-folder-row.has-hidden-selection {
   color: var(--aurora-accent);
 }
 
@@ -1036,6 +1168,252 @@ input, textarea, select {
 .glimmer-folder-row .glimmer-folder-action.is-danger:hover {
   background: color-mix(in srgb, var(--glimmer-task-dropped) 12%, transparent);
   color: var(--glimmer-task-dropped);
+}
+
+/* 文件夹行：折叠箭头占固定一格，叶子文件夹也留空格，图标才对得齐。
+   右边是篇数，悬停时换成新建子文件夹、重命名、删除。 */
+.glimmer-folder-chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  margin-right: -4px;
+  border-radius: 4px;
+  color: var(--aurora-muted);
+}
+
+.glimmer-folder-chevron svg {
+  transition: transform 0.15s ease;
+}
+
+button.glimmer-folder-chevron:hover {
+  color: var(--aurora-primary);
+}
+
+.glimmer-folder-count {
+  flex-shrink: 0;
+  min-width: 18px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--aurora-muted);
+}
+
+.glimmer-folder-actions {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.glimmer-folder-row:hover .glimmer-folder-actions,
+.glimmer-folder-row:focus-visible .glimmer-folder-actions,
+.glimmer-folder-row:has(.glimmer-folder-actions:focus-within) .glimmer-folder-actions {
+  display: flex;
+}
+
+.glimmer-folder-row:hover .glimmer-folder-count,
+.glimmer-folder-row:focus-visible .glimmer-folder-count,
+.glimmer-folder-row:has(.glimmer-folder-actions:focus-within) .glimmer-folder-count {
+  display: none;
+}
+
+/* 键盘选中一行：行内描一圈，不用全局那圈外发光（会盖住选中的左蓝条，还被滚动区裁掉）。 */
+.glimmer-diary-row:focus-visible,
+.glimmer-folder-row:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--aurora-accent) 55%, transparent);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.glimmer-diary-row:focus-visible {
+  border-radius: 0;
+}
+
+.glimmer-folder-row:focus-visible {
+  border-radius: 8px;
+}
+
+.glimmer-diary-row.is-active:focus-visible {
+  box-shadow: inset 3px 0 0 var(--aurora-accent);
+}
+
+.glimmer-folder-more-spacer {
+  display: none;
+}
+
+.glimmer-folder-more {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  border-radius: 6px;
+  color: var(--aurora-muted);
+}
+
+/* 触屏没有悬停：三个按钮换成一个「⋯」，篇数留着，免得每行都排着红色的删除。 */
+@media (hover: none) {
+  .glimmer-folder-row .glimmer-folder-actions,
+  .glimmer-folder-row:hover .glimmer-folder-actions,
+  .glimmer-folder-row:focus-visible .glimmer-folder-actions {
+    display: none;
+  }
+
+  .glimmer-folder-more {
+    display: inline-flex;
+  }
+
+  /* 「所有日记」「废纸篓」没有「⋯」，留出同样宽的空位，篇数右边对齐。 */
+  .glimmer-folder-more-spacer {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 28px;
+    margin-right: -6px;
+  }
+
+  .glimmer-folder-row:hover .glimmer-folder-count,
+  .glimmer-folder-row:focus-visible .glimmer-folder-count {
+    display: inline;
+  }
+}
+
+/* 补写用的小日历。 */
+.glimmer-mini-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.glimmer-mini-calendar-week {
+  padding: 4px 0;
+  font-size: 11px;
+  text-align: center;
+  color: var(--aurora-muted);
+}
+
+.glimmer-mini-calendar-day {
+  position: relative;
+  height: 32px;
+  padding-bottom: 3px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--aurora-primary);
+  transition: background-color 0.15s ease;
+}
+
+.glimmer-mini-calendar-day:hover:not(:disabled) {
+  background: var(--glimmer-surface-active);
+}
+
+.glimmer-mini-calendar-day:disabled {
+  color: var(--aurora-muted);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.glimmer-mini-calendar-day.is-today {
+  font-weight: 700;
+  color: var(--aurora-accent);
+}
+
+.glimmer-mini-calendar-day.is-selected {
+  background: var(--aurora-accent);
+  color: #fff;
+}
+
+.glimmer-mini-calendar-dot {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 999px;
+  background: var(--aurora-muted);
+}
+
+.glimmer-mini-calendar-day.is-selected .glimmer-mini-calendar-dot {
+  background: #fff;
+}
+
+/* 深色下强调色偏亮，白字看不清，选中格改用深色字。 */
+:root[data-theme="dark"] .glimmer-mini-calendar-day.is-selected {
+  color: #0c1219;
+}
+
+:root[data-theme="dark"] .glimmer-mini-calendar-day.is-selected .glimmer-mini-calendar-dot {
+  background: #0c1219;
+}
+
+/* 侧栏标题栏和底栏的小图标按钮。 */
+.glimmer-sidebar-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--aurora-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.glimmer-sidebar-icon:hover {
+  background: var(--glimmer-surface-active);
+  color: var(--aurora-accent);
+}
+
+/* 侧栏底部的同步状态：一行字，状态只给小圆点上色。 */
+.glimmer-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--aurora-secondary);
+  transition: background-color 0.15s ease;
+}
+
+.glimmer-sync-row:hover {
+  background: var(--glimmer-surface-active);
+}
+
+.glimmer-sync-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+}
+
+.glimmer-sync-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--aurora-muted);
+}
+
+.glimmer-sync-dot.is-synced { background: #2f9e6e; }
+.glimmer-sync-dot.is-error { background: var(--glimmer-task-dropped); }
+
+.glimmer-sync-detail {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--aurora-muted);
 }
 
 /* 桌面左侧文件夹栏悬浮展开：盖在日记列表上，不挤压列表和正文。

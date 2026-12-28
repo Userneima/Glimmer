@@ -426,7 +426,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
     () => allDiaries.filter((diary) => !diary.isTemplateDiary),
     [allDiaries]
   );
-  const totalDiaryCount = allVisibleDiaries.length;
+  // 和左栏文件夹的篇数同一个口径：长期任务、模板这类系统文档不算。
+  const totalDiaryCount = useMemo(() => allDiaries.filter((diary) => !isSystemDiary(diary)).length, [allDiaries]);
 
   const diaryContent = currentDiary?.content ?? '';
   const wordCount = getDiaryWordCount(diaryContent);
@@ -546,6 +547,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
             isPinned={isLeftSidebarPinned}
             isExpanded={isLeftSidebarExpanded}
             folders={folders}
+            diaries={allDiaries}
             trashCount={trashedDiaries.length}
             onOpenTrash={() => setShowTrash(true)}
             selectedFolderId={selectedFolderId}
@@ -871,22 +873,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
           
           {/* 侧边栏内容 */}
           <div className="glimmer-panel absolute left-0 top-0 bottom-0 w-64 backdrop-blur-sm border-r flex flex-col">
-            {/* 侧边栏头部 */}
-            <div className="glimmer-panel-header p-4 border-b flex items-center justify-between">
-              <h3 className="font-semibold text-primary-900">{t('Menu')}</h3>
-              <button
-                onClick={() => setIsSidebarOpen(false)}
-                className="p-1.5 rounded-lg text-primary-600 hover:bg-primary-50 transition-colors"
-                aria-label={t('Close')}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            
             {/* 侧边栏内容 */}
             <div className="min-h-0 flex-1 overflow-auto">
               <FolderTree
                 folders={folders}
+                diaries={allDiaries}
                 onCreateFolder={handleCreateFolder}
                 onUpdateFolder={handleUpdateFolder}
                 onDeleteFolder={handleDeleteFolder}
@@ -899,6 +890,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ theme, appearance, onToggl
                   setSelectedFolderId(id);
                   setIsSidebarOpen(false);
                 }}
+                headerExtra={(
+                  <button
+                    type="button"
+                    onClick={() => setIsSidebarOpen(false)}
+                    className="glimmer-sidebar-icon"
+                    aria-label={t('Close')}
+                    title={t('Close')}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               />
             </div>
             

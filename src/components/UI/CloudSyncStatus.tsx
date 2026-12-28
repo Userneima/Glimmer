@@ -30,9 +30,17 @@ export const CloudSyncStatus: React.FC<CloudSyncStatusProps> = ({
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsExpanded(false);
+    };
+
     if (isExpanded) {
       document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
     }
   }, [isExpanded]);
 
@@ -111,6 +119,15 @@ export const CloudSyncStatus: React.FC<CloudSyncStatusProps> = ({
 
   // 未登录：不显示同步状态，直接给一个登录入口。
   // 云端连不上时这是唯一能重新登录的地方，必须常驻。
+  if (!userEmail && !compact) {
+    return (
+      <button type="button" onClick={onSignIn} className="glimmer-sync-row" title={t('Not signed in — click to sign in')}>
+        <User size={14} className="shrink-0" />
+        <span className="truncate">{t('Sign in to sync')}</span>
+      </button>
+    );
+  }
+
   if (!userEmail) {
     return (
       <button
@@ -129,7 +146,30 @@ export const CloudSyncStatus: React.FC<CloudSyncStatusProps> = ({
 
   return (
     <div className="relative" ref={panelRef}>
-      {/* Compact Button */}
+      {/* 侧栏底部的一行：圆点 + 现在怎样 + 上次同步时间或待传数量，不只放一个图标。 */}
+      {!compact && (
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="glimmer-sync-row"
+          title={lastError || getStatusText()}
+          aria-expanded={isExpanded}
+        >
+          <span className="glimmer-sync-mark" aria-hidden="true">
+            {status === 'syncing'
+              ? <Loader2 size={12} className="animate-spin" style={{ color: 'var(--aurora-accent)' }} />
+              : <span className={`glimmer-sync-dot is-${status}`} />}
+          </span>
+          <span className="shrink-0">{getStatusText()}</span>
+          <span className="glimmer-sync-detail">
+            {pendingCount > 0 ? `${pendingCount} ${t('operations pending')}`
+              : status === 'error' ? t('Click to retry')
+              : lastSyncAt ? formatTime(lastSyncAt)
+              : status === 'idle' ? t('Not synced yet') : ''}
+          </span>
+        </button>
+      )}
+      {compact && (
       <button
         onClick={() => setIsExpanded(!isExpanded)}
         className={`flex items-center justify-center rounded-md border transition-all hover:shadow-sm ${getStatusColor()} ${
@@ -149,11 +189,14 @@ export const CloudSyncStatus: React.FC<CloudSyncStatusProps> = ({
           </span>
         )}
       </button>
+      )}
 
       {/* Expanded Panel */}
       {isExpanded && (
-        <div className={`glimmer-popover absolute mb-2 border rounded-lg shadow-lg z-50 ${
-          compact ? 'bottom-full left-1/2 -translate-x-1/2 w-72' : 'bottom-full left-0 w-full max-w-xs'
+        // 收起的窄栏贴着窗口左边，面板往右边弹；展开的侧栏里往上弹，宽度固定，不随底栏那一格变窄。
+        // role="dialog"：开着时没固定的侧栏不会因为鼠标移开就把它一起收掉。
+        <div role="dialog" aria-label={t('Cloud sync')} className={`glimmer-popover absolute border rounded-lg shadow-lg z-50 ${
+          compact ? 'bottom-0 left-full ml-2 w-72' : 'bottom-full left-0 mb-2 w-60'
         }`}>
           <>
               {/* Header */}

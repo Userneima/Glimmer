@@ -89,7 +89,8 @@ with sync_playwright() as playwright:
             ? JSON.parse(sessionStorage.store)['diaries-{USER}'] : localStorage['diaries-{USER}'])""")
 
     def row(page, text):
-        return page.locator(".glimmer-diary-row", has_text=text)
+        # 列表行把标题里的日期拆到了日期栏，完整标题在行的 title 上。
+        return page.locator(f'.glimmer-diary-row[title^="{text}"]')
 
     def in_text(page):
         return page.evaluate("document.activeElement?.classList.contains('ProseMirror')")
@@ -286,10 +287,10 @@ with sync_playwright() as playwright:
     # Pinned stays pinned.
     page.mouse.move(20, 300)
     page.mouse.move(22, 310)
-    page.get_by_title("固定", exact=True).click()
+    page.get_by_title("固定侧栏，一直显示", exact=True).click()
     page.reload()
     page.locator(".ProseMirror").wait_for()
-    assert page.get_by_title("取消固定").is_visible()
+    assert page.get_by_title("收起侧栏").is_visible()
 
     # Export: everything means everything, even while a search is on.
     page.fill(search, "跑步")

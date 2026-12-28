@@ -1,19 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Trash2, Calendar, CalendarPlus, Folder, Menu, FileText, ArrowUpDown, Check, X } from 'lucide-react';
+import { Plus, Search, Calendar, CalendarPlus, Menu, FileText, ArrowUpDown, Check, X, Folder, Trash2 } from 'lucide-react';
 import { TEMPLATE_DIARY_ID } from '../../types';
 import type { Diary, Folder as DiaryFolder } from '../../types';
 import {
   diaryDay,
-  formatRelativeTime,
   isSameDay,
   parseDateInputValue,
   toDateInputValue,
 } from '../../utils/date';
-import { getDiaryWordCount } from '../../utils/text';
-import { getDiaryPreviewText } from '../../utils/diaryPreview';
-import { highlightTerms, searchSnippet, searchTerms, type TextSegment } from '../../utils/diarySearch';
+import { searchTerms } from '../../utils/diarySearch';
 import { isLongTermMasterDiary, isSystemDiary } from '../../utils/diarySystem';
 import { MoveDiaryModal } from './MoveDiaryModal';
+import { DiaryRow } from './DiaryRow';
+import { MiniCalendar } from './MiniCalendar';
 import { Modal } from '../UI/Modal';
 import { Button } from '../UI/Button';
 import { isTauriRuntime } from '../../utils/desktopStore';
@@ -33,10 +32,6 @@ const DIARY_SORT_MODES: DiarySortMode[] = [
   'title-desc',
 ];
 const DEFAULT_DIARY_SORT_MODE: DiarySortMode = 'created-desc';
-
-const Highlighted: React.FC<{ segments: TextSegment[] }> = ({ segments }) => segments.map((segment, index) => (
-  segment.hit ? <mark key={index} className="search-hit">{segment.text}</mark> : segment.text
-));
 
 interface DiaryListProps {
   diaries: Diary[];
@@ -88,6 +83,19 @@ export const DiaryList: React.FC<DiaryListProps> = ({
 
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const sortButtonRef = useRef<HTMLButtonElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  // 打开排序菜单时焦点落到当前选中项，上下键在选项间移动。
+  useEffect(() => {
+    if (isSortMenuOpen) sortMenuRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+  }, [isSortMenuOpen]);
+  const handleSortMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    const target = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    items[(target + items.length) % items.length]?.focus();
+  };
   const closeSortMenu = () => {
     setIsSortMenuOpen(false);
     sortButtonRef.current?.focus();
@@ -105,6 +113,8 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deletingDiaryId, setDeletingDiaryId] = useState<string | null>(null);
   const [movingDiary, setMovingDiary] = useState<Diary | null>(null);
+  const [menuDiary, setMenuDiary] = useState<Diary | null>(null);
+  const [currentYear] = useState(() => new Date().getFullYear());
 
   // 补写：默认停在昨天，也可以选更早的一天。选中的那天已经有日记时按钮变成「打开」。
   const [isBackfillOpen, setIsBackfillOpen] = useState(false);
@@ -117,6 +127,10 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   const diaryForDay = (timestamp: number) => diaries.find((diary) => (
     !isSystemDiary(diary) && isSameDay(diaryDay(diary).getTime(), timestamp)
   ));
+  // 小日历上带点的日子：已经写过的。
+  const writtenDays = useMemo(() => isBackfillOpen
+    ? new Set(diaries.filter((diary) => !isSystemDiary(diary)).map((diary) => toDateInputValue(diaryDay(diary).getTime())))
+    : null, [diaries, isBackfillOpen]);
   const selectedTimestamp = parseDateInputValue(backfillDate);
   const selectedDiary = selectedTimestamp === null ? undefined : diaryForDay(selectedTimestamp);
 
@@ -199,10 +213,11 @@ export const DiaryList: React.FC<DiaryListProps> = ({
       switch (sortMode) {
         case 'updated-asc':
           return a.updatedAt - b.updatedAt;
+        // 按日记写的是哪天排（标题日期优先），隔天补写的不会排到后一天前面。
         case 'created-desc':
-          return b.createdAt - a.createdAt;
+          return diaryDay(b).getTime() - diaryDay(a).getTime() || b.createdAt - a.createdAt;
         case 'created-asc':
-          return a.createdAt - b.createdAt;
+          return diaryDay(a).getTime() - diaryDay(b).getTime() || a.createdAt - b.createdAt;
         case 'title-asc':
           return normalizedTitle(a.title).localeCompare(normalizedTitle(b.title), 'zh-CN', {
             sensitivity: 'base',
@@ -254,7 +269,12 @@ export const DiaryList: React.FC<DiaryListProps> = ({
   };
 
   const totalCount = totalDiaryCount ?? diaries.length;
-  const visibleCount = sortedDiaries.length;
+  // 和左栏文件夹的篇数同一个口径：长期任务不算。
+  const visibleCount = sortedDiaries.filter((diary) => !isSystemDiary(diary)).length;
+  // 选了某个文件夹时标题写它的名字，文件夹栏收起时也知道现在看的是哪一组。
+  const selectedFolderName = !isSearching && selectedFolderId
+    ? folders.find((folder) => folder.id === selectedFolderId)?.name
+    : undefined;
 
   const openDeleteModal = (diaryId: string) => {
     setDeletingDiaryId(diaryId);
@@ -269,11 +289,11 @@ export const DiaryList: React.FC<DiaryListProps> = ({
     }
   };
 
-  // 列表里未来时间（例如同步时钟偏差算出的「36分钟后」）统一显示「刚刚」，
-  // 公共的 formatRelativeTime 保持不变。
-  const formatListRelativeTime = (timestamp: number): string => {
-    const relative = formatRelativeTime(timestamp);
-    return relative.endsWith('后') || relative === '马上' ? '刚刚' : relative;
+  // 按日期排时按月分组，月份标题吸在列表顶上；按编辑时间或标题排时不分组。
+  const grouped = sortMode === 'created-desc' || sortMode === 'created-asc';
+  const monthOf = (diary: Diary) => {
+    const day = diaryDay(diary);
+    return `${day.getFullYear()}年${day.getMonth() + 1}月`;
   };
 
   const sortModeLabels: Record<DiarySortMode, string> = {
@@ -287,84 +307,84 @@ export const DiaryList: React.FC<DiaryListProps> = ({
 
   return (
     <div className="glimmer-panel h-full flex flex-col border-r">
-      <div className="glimmer-panel-header p-4 border-b">
-        <div className="flex items-center justify-between mb-4">
-          {/* 移动端侧边栏按钮 */}
+      {/* 顶部两行：标题行和左边文件夹栏的标题一样高（48px），下面一行是搜索，排序收在搜索框右端。 */}
+      <div className="glimmer-panel-header border-b">
+        <div className="flex h-12 items-center gap-1 pl-4 pr-2">
           <button
-            onClick={() => {
-              // 触发侧边栏打开事件
-              const event = new CustomEvent('openSidebar');
-              window.dispatchEvent(event);
-            }}
-            className="p-2 rounded-lg text-primary-600 hover:bg-primary-50 transition-colors md:hidden"
-            aria-label="Open sidebar"
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('openSidebar'))}
+            className="glimmer-sidebar-icon -ml-2 md:hidden"
+            aria-label={t('Show folders')}
+            title={t('Show folders')}
           >
-            <Menu size={20} />
+            <Menu size={18} />
           </button>
-          {/* 标题区域 - 居中显示 */}
-          <div className="flex-1 text-center">
-            <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--aurora-primary)' }}>{t('Diaries')}</h2>
-            {visibleCount !== totalCount && (
-              <p className="text-xs mt-1" style={{ color: 'var(--aurora-muted)' }}>
-                {t('Showing diaries summary').replace('{visible}', String(visibleCount)).replace('{total}', String(totalCount))}
-              </p>
-            )}
-          </div>
-          <div className="relative flex items-center gap-2">
-            {/* 加号按钮 - 弥散光渐变强调色 */}
-            <button
-              onClick={() => onCreateDiary()}
-              className="glimmer-accent-button p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all duration-200 active:scale-95"
-              title={isTauriRuntime() ? withShortcut(t('New Diary'), 'newDiary') : t('New Diary')}
+          <h2 className="min-w-0 truncate text-[15px] font-semibold" style={{ color: 'var(--aurora-primary)' }} title={selectedFolderName}>
+            {selectedFolderName ?? t('Diaries')}
+          </h2>
+          {visibleCount !== totalCount && (
+            <span
+              className="ml-1 shrink-0 text-xs tabular-nums"
+              style={{ color: 'var(--aurora-muted)' }}
+              title={t('Showing diaries summary').replace('{visible}', String(visibleCount)).replace('{total}', String(totalCount))}
             >
-              <Plus size={18} strokeWidth={2} />
-            </button>
+              {visibleCount} / {totalCount}
+            </span>
+          )}
+          <div className="flex-1" />
+          <div className="relative flex shrink-0 items-center gap-1">
             {/* 补写：默认今天还是主按钮，这里专门给过去的日子留入口 */}
             <button
               ref={backfillButtonRef}
               type="button"
               onClick={() => (isBackfillOpen ? closeBackfill() : openBackfill())}
-              className="p-2.5 rounded-xl border transition-colors duration-200"
-              style={{
-                borderColor: 'var(--glimmer-border)',
-                backgroundColor: 'var(--glimmer-surface-card)',
-                color: 'var(--aurora-secondary)',
-              }}
+              className="glimmer-sidebar-icon"
               title={t('Backfill a diary')}
               aria-label={t('Backfill a diary')}
               aria-expanded={isBackfillOpen}
             >
-              <CalendarPlus size={18} strokeWidth={1.75} />
+              <CalendarPlus size={16} strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onCreateDiary()}
+              className="glimmer-accent-button flex h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg pl-2 pr-2.5 text-[13px] font-medium shadow-sm transition-all duration-200 active:scale-95"
+              title={isTauriRuntime() ? withShortcut(t('New Diary'), 'newDiary') : t('New Diary')}
+            >
+              <Plus size={15} strokeWidth={2.2} />
+              {t('New')}
             </button>
 
             {isBackfillOpen && (
               <>
+                <div className="fixed inset-0 z-[60]" onClick={() => setIsBackfillOpen(false)} />
                 <div
-                  className="fixed inset-0 z-40"
-                  onClick={closeBackfill}
-                />
-                <div
-                  className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border p-3 shadow-lg"
-                  style={{
-                    borderColor: 'var(--glimmer-border)',
-                    backgroundColor: 'var(--glimmer-surface-strong)',
+                  role="dialog"
+                  aria-label={t('Backfill a diary')}
+                  // 用 Tab 离开弹层就收起，免得透明遮罩还挡在页面上。
+                  onBlur={(event) => {
+                    const next = event.relatedTarget;
+                    if (next instanceof Node && !event.currentTarget.contains(next) && next !== backfillButtonRef.current) {
+                      setIsBackfillOpen(false);
+                    }
                   }}
+                  className="absolute right-0 top-full z-[61] mt-2 w-[264px] rounded-xl border p-3 shadow-lg"
+                  style={{ borderColor: 'var(--glimmer-border)', background: 'linear-gradient(var(--glimmer-surface-strong), var(--glimmer-surface-strong)), var(--glimmer-editor-surface)' }}
                 >
                   <p className="text-sm font-semibold" style={{ color: 'var(--aurora-primary)' }}>
                     {t('Backfill a diary')}
                   </p>
-
-                  <label className="mt-3 block text-xs font-medium" style={{ color: 'var(--aurora-muted)' }}>
-                    {t('Pick a day')}
-                  </label>
-                  <input
-                    type="date"
-                    value={backfillDate}
-                    max={backfillMax}
-                    onChange={(event) => setBackfillDate(event.target.value)}
-                    className="glimmer-field mt-1 w-full rounded-lg px-2.5 py-2 text-sm focus:outline-none"
-                    style={{ color: 'var(--aurora-primary)' }}
-                  />
+                  <p className="mt-0.5 text-[11px] leading-4" style={{ color: 'var(--aurora-muted)' }}>
+                    {t('Days with a dot already have a diary.')}
+                  </p>
+                  <div className="mt-2">
+                    <MiniCalendar
+                      value={backfillDate}
+                      max={backfillMax}
+                      hasDiary={(day) => writtenDays?.has(day) ?? false}
+                      onChange={setBackfillDate}
+                    />
+                  </div>
 
                   <button
                     type="button"
@@ -386,14 +406,13 @@ export const DiaryList: React.FC<DiaryListProps> = ({
             )}
           </div>
         </div>
-        {/* 搜索框 - 毛玻璃材质。排序按钮固定 42px（与搜索框同高），不参与收缩，
-            整行宽度就是列表栏内边距以内的宽度。 */}
-        <div className="flex items-stretch gap-2">
-          <div className="relative min-w-0 flex-1">
+
+        <div className="px-3 pb-3">
+          <div className="relative">
             <Search
-              size={18}
+              size={15}
               strokeWidth={1.75}
-              className="absolute left-3 top-1/2 transform -translate-y-1/2"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
               style={{ color: 'var(--aurora-muted)' }}
             />
             <input
@@ -404,95 +423,146 @@ export const DiaryList: React.FC<DiaryListProps> = ({
               onKeyDown={handleSearchKeyDown}
               data-diary-search=""
               title={withShortcut(t('Search diaries...'), 'search')}
-              className="glimmer-field w-full pl-10 pr-9 py-2.5 rounded-xl focus:outline-none transition-colors duration-200"
-              style={{
-                color: 'var(--aurora-primary)'
-              }}
+              className="glimmer-field h-9 w-full rounded-lg pl-8 pr-16 text-[13.5px] focus:outline-none transition-colors duration-200"
+              style={{ color: 'var(--aurora-primary)' }}
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onSearch('')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5"
-                style={{ color: 'var(--aurora-muted)' }}
-                title="清空搜索"
-                aria-label="清空搜索"
-              >
-                <X size={15} strokeWidth={2} />
-              </button>
-            )}
-          </div>
-
-          {/* 排序：收进搜索框右侧的小图标，点开才是具体选项。
-              46px 是搜索框的现有高度（16px 字 / 24px 行高 + 上下 10px 内边距 + 1px 边框），
-              搜索框是 flex:1，按钮固定方形，整行不会超出列表栏内边距。 */}
-          <div className="relative shrink-0">
-            <button
-              ref={sortButtonRef}
-              type="button"
-              onClick={() => setIsSortMenuOpen((open) => !open)}
-              className="glimmer-field flex h-[46px] w-[46px] items-center justify-center rounded-xl transition-colors duration-200"
-              style={{ color: 'var(--aurora-muted)' }}
-              title={t('Sort by')}
-              aria-label={t('Sort by')}
-              aria-haspopup="menu"
-              aria-expanded={isSortMenuOpen}
-            >
-              <ArrowUpDown size={16} strokeWidth={1.8} />
-            </button>
-
-            {isSortMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsSortMenuOpen(false)}
-                />
-                <div
-                  role="menu"
-                  className="absolute right-0 top-full z-50 mt-2 w-max max-w-[264px] rounded-xl border p-1 shadow-lg"
-                  style={{
-                    borderColor: 'var(--glimmer-border)',
-                    backgroundColor: 'var(--glimmer-surface-strong)',
-                  }}
+            <div className="absolute inset-y-0 right-1 flex items-center gap-0.5">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onSearch('')}
+                  className="flex h-7 w-7 items-center justify-center rounded-md transition-colors duration-150 hover:bg-[var(--glimmer-surface-active)]"
+                  style={{ color: 'var(--aurora-muted)' }}
+                  title="清空搜索"
+                  aria-label="清空搜索"
                 >
-                  {DIARY_SORT_MODES.map((mode) => {
-                    const isActive = sortMode === mode;
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isActive}
-                        onClick={() => {
-                          handleSortModeChange(mode);
-                          closeSortMenu();
-                        }}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors duration-150"
-                        style={{ color: isActive ? 'var(--aurora-accent)' : 'var(--aurora-secondary)' }}
-                        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--glimmer-surface-active)'; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-                      >
-                        <Check
-                          size={14}
-                          strokeWidth={2}
-                          className="shrink-0"
-                          style={{ visibility: isActive ? 'visible' : 'hidden' }}
-                        />
-                        <span className="truncate whitespace-nowrap">{sortModeLabels[mode]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+                  <X size={14} strokeWidth={2} />
+                </button>
+              )}
+              {/* 排序：收在搜索框右端，点开才是具体选项。 */}
+              <div className="relative">
+                <button
+                  ref={sortButtonRef}
+                  type="button"
+                  onClick={() => setIsSortMenuOpen((open) => !open)}
+                  className="flex h-7 w-7 items-center justify-center rounded-md transition-colors duration-150 hover:bg-[var(--glimmer-surface-active)]"
+                  style={{ color: sortMode === DEFAULT_DIARY_SORT_MODE ? 'var(--aurora-muted)' : 'var(--aurora-accent)' }}
+                  title={`${t('Sort by')}：${sortModeLabels[sortMode]}`}
+                  aria-label={t('Sort by')}
+                  aria-haspopup="menu"
+                  aria-expanded={isSortMenuOpen}
+                >
+                  <ArrowUpDown size={14} strokeWidth={1.8} />
+                </button>
+
+                {isSortMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-[60]" onClick={() => setIsSortMenuOpen(false)} />
+                    <div
+                      role="menu"
+                      ref={sortMenuRef}
+                      onKeyDown={handleSortMenuKeyDown}
+                      onBlur={(event) => {
+                        const next = event.relatedTarget;
+                        if (next instanceof Node && !event.currentTarget.contains(next) && next !== sortButtonRef.current) setIsSortMenuOpen(false);
+                      }}
+                      className="absolute right-0 top-full z-[61] mt-2 w-max max-w-[264px] rounded-xl border p-1 shadow-lg"
+                      style={{ borderColor: 'var(--glimmer-border)', background: 'linear-gradient(var(--glimmer-surface-strong), var(--glimmer-surface-strong)), var(--glimmer-editor-surface)' }}
+                    >
+                      {DIARY_SORT_MODES.map((mode) => {
+                        const isActive = sortMode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isActive}
+                            onClick={() => {
+                              handleSortModeChange(mode);
+                              closeSortMenu();
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors duration-150 hover:bg-[var(--glimmer-surface-active)]"
+                            style={{ color: isActive ? 'var(--aurora-accent)' : 'var(--aurora-secondary)' }}
+                          >
+                            <Check size={14} strokeWidth={2} className="shrink-0" style={{ visibility: isActive ? 'visible' : 'hidden' }} />
+                            <span className="truncate whitespace-nowrap">{sortModeLabels[mode]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {sortedDiaries.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full p-6">
+        {sortedDiaries.map((diary, index) => {
+            const isLongTermMaster = isLongTermMasterDiary(diary);
+            const isActive = currentDiaryId === diary.id;
+
+            // 长期任务系统文档固定在列表最上方，只占一行。
+            if (isLongTermMaster) {
+              return (
+                <div
+                  key={diary.id}
+                  className={`glimmer-diary-row ${isActive ? 'is-active' : ''}`}
+                  onClick={() => onSelectDiary(diary.id)}
+                  tabIndex={0}
+                  aria-current={isActive ? 'true' : undefined}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    onSelectDiary(diary.id);
+                  }}
+                >
+                  <div className="flex flex-1 items-center gap-3">
+                    {/* 图标占日期栏的宽度，「长期任务」和下面各篇的名字左对齐。 */}
+                    <span className={`flex ${grouped ? 'w-9' : 'w-[42px]'} shrink-0 justify-center`}>
+                      <FileText size={15} strokeWidth={1.8} style={{ color: 'var(--aurora-muted)' }} />
+                    </span>
+                    <h3
+                      className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
+                      style={{ color: 'var(--aurora-primary)' }}
+                    >
+                      {t('Long-term Master')}
+                    </h3>
+                    <span className="shrink-0 text-xs" style={{ color: 'var(--aurora-muted)' }}>
+                      {t('System Document')}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            const month = grouped ? monthOf(diary) : null;
+            const previous = sortedDiaries[index - 1];
+            const showMonth = month !== null
+              && (!previous || isLongTermMasterDiary(previous) || monthOf(previous) !== month);
+            return (
+              <React.Fragment key={diary.id}>
+                {showMonth && <div className="glimmer-diary-month">{month}</div>}
+                <DiaryRow
+                  diary={diary}
+                  isActive={isActive}
+                  terms={terms}
+                  grouped={grouped}
+                  currentYear={currentYear}
+                  rowRef={isActive ? activeRowRef : undefined}
+                  onOpen={() => openDiary(diary.id)}
+                  onMove={() => setMovingDiary(diary)}
+                  onDelete={() => openDeleteModal(diary.id)}
+                  onMore={() => setMenuDiary(diary)}
+                />
+              </React.Fragment>
+            );
+        })}
+        {/* 长期任务固定在最上面，不算篇数；一篇普通日记都没有时在它下面给出空状态。 */}
+        {visibleCount === 0 && (
+          <div className="flex flex-col items-center justify-center py-12 px-6">
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: 'var(--glimmer-surface-muted)' }}>
               <Calendar size={32} strokeWidth={1.5} style={{ color: 'var(--aurora-muted)' }} />
             </div>
@@ -508,106 +578,28 @@ export const DiaryList: React.FC<DiaryListProps> = ({
               </button>
             )}
           </div>
-        ) : (
-            sortedDiaries.map(diary => {
-            const isLongTermMaster = isLongTermMasterDiary(diary);
-            const isActive = currentDiaryId === diary.id;
-            const snippet = isSearching ? searchSnippet(diary, terms) : null;
-            const previewText = snippet ? '' : getDiaryPreviewText(diary.content, diary.id);
-
-            // 长期任务系统文档固定在列表最上方，只占一行。
-            if (isLongTermMaster) {
-              return (
-                <div
-                  key={diary.id}
-                  className={`glimmer-diary-row ${isActive ? 'is-active' : ''}`}
-                  onClick={() => onSelectDiary(diary.id)}
-                >
-                  <div className="flex items-center gap-2">
-                    <FileText
-                      size={14}
-                      strokeWidth={1.8}
-                      className="shrink-0"
-                      style={{ color: 'var(--aurora-muted)' }}
-                    />
-                    <h3
-                      className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
-                      style={{ color: 'var(--aurora-primary)' }}
-                    >
-                      {t('Long-term Master')}
-                    </h3>
-                    <span className="shrink-0 text-xs" style={{ color: 'var(--aurora-muted)' }}>
-                      {t('System Document')}
-                    </span>
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-            <div
-              key={diary.id}
-              ref={isActive ? activeRowRef : undefined}
-              draggable
-              className={`glimmer-diary-row group ${isActive ? 'is-active' : ''}`}
-              onClick={() => openDiary(diary.id)}
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('application/x-diary-id', diary.id);
-              }}
-            >
-              <div className="flex flex-col">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <h3
-                    className="flex-1 truncate text-[14.5px] font-semibold tracking-tight"
-                    style={{ color: 'var(--aurora-primary)' }}
-                  >
-                    {isSearching && diary.title
-                      ? <Highlighted segments={highlightTerms(diary.title, terms)} />
-                      : diary.title || t('Untitled')}
-                  </h3>
-                  <div className="diary-row-actions flex shrink-0 items-center gap-0.5">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMovingDiary(diary);
-                      }}
-                      className="diary-row-action rounded-lg p-1.5 transition-colors duration-150 active:scale-95"
-                      title={t('Move to Folder')}
-                      aria-label={t('Move to Folder')}
-                    >
-                      <Folder size={15} strokeWidth={1.75} />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openDeleteModal(diary.id);
-                      }}
-                      className="diary-row-action diary-row-action-danger rounded-lg p-1.5 transition-colors duration-150 active:scale-95"
-                      title={t('Delete')}
-                      aria-label={t('Delete')}
-                    >
-                      <Trash2 size={15} strokeWidth={1.75} />
-                    </button>
-                  </div>
-                </div>
-                <p
-                  className="mb-1.5 line-clamp-2 text-[13px] leading-relaxed"
-                  style={{ color: snippet || previewText ? 'var(--aurora-secondary)' : 'var(--aurora-muted)' }}
-                >
-                  {snippet ? <Highlighted segments={snippet} /> : previewText || t('Nothing written yet')}
-                </p>
-                <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--aurora-muted)' }}>
-                  <span className="font-medium">{getDiaryWordCount(diary.content)} {t('words')}</span>
-                  <span>·</span>
-                  <span>{formatListRelativeTime(diary.updatedAt)}</span>
-                </div>
-              </div>
-            </div>
-            );
-          })
         )}
       </div>
+
+      <Modal isOpen={menuDiary !== null} onClose={() => setMenuDiary(null)} title={menuDiary ? (menuDiary.title.trim() || t('Untitled')) : ''}>
+        <div className="flex flex-col gap-1">
+          {menuDiary && ([
+            [t('Move to Folder'), Folder, () => setMovingDiary(menuDiary), false],
+            [t('Delete'), Trash2, () => openDeleteModal(menuDiary.id), true],
+          ] as const).map(([label, Icon, action, danger]) => (
+            <button
+              key={label}
+              type="button"
+              className="flex items-center gap-3 rounded-lg px-3 py-3 text-left text-[15px] hover:bg-[var(--glimmer-surface-active)]"
+              style={{ color: danger ? 'var(--glimmer-task-dropped)' : 'var(--aurora-primary)' }}
+              onClick={() => { setMenuDiary(null); action(); }}
+            >
+              <Icon size={17} strokeWidth={1.75} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </Modal>
 
       {movingDiary && (
         <MoveDiaryModal

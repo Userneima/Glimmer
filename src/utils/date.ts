@@ -100,17 +100,33 @@ export const formatEditedStamp = (timestamp: number, now: number = Date.now()): 
   return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
 };
 
-// 一篇日记写的是哪一天。标题开头的 20260924 优先：他有时隔天补写，
+// 标题开头的 20260924 是哪一天；没有日期或日期不存在（如 20260231）返回 null。
+const titleDay = (title?: string): Date | null => {
+  const match = (title || '').trim().match(/^(\d{4})(\d{2})(\d{2})/);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const parsed = new Date(year, month - 1, day);
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day
+    ? parsed
+    : null;
+};
+
+// 一篇日记写的是哪一天。标题里的日期优先：他有时隔天补写，
 // 这时创建时间是补写那天，不是日记说的那天。
 export const diaryDay = (diary: { title?: string; createdAt: number }): Date => {
-  const match = (diary.title || '').trim().match(/^(\d{4})(\d{2})(\d{2})/);
-  if (match) {
-    const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-    const parsed = new Date(year, month - 1, day);
-    if (parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day) {
-      return parsed;
-    }
-  }
+  const fromTitle = titleDay(diary.title);
+  if (fromTitle) return fromTitle;
   const created = new Date(diary.createdAt);
   return new Date(created.getFullYear(), created.getMonth(), created.getDate());
+};
+
+export const weekdayLabel = (date: Date): string => `周${'日一二三四五六'[date.getDay()]}`;
+
+// 日记列表一行：标题开头的日期拆出来放左边的日期栏，标题只留后面的名字
+// （「20261227-返程」→ 27 日 + 「返程」）。没有日期的标题原样返回。
+export const splitDiaryTitle = (title?: string): { day: Date | null; name: string } => {
+  const trimmed = (title || '').trim();
+  const day = titleDay(trimmed);
+  if (!day) return { day: null, name: trimmed };
+  return { day, name: trimmed.slice(8).replace(/^[\s\-_·:：—|.]+/, '').trim() };
 };
