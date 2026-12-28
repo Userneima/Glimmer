@@ -113,8 +113,9 @@ tests/                        Tests if added later
 
 # Git / Commit Discipline
 
-- Do not push or deploy unless explicitly requested.
-- Do not create commits unless the user explicitly asks for a commit or checkpoint.
+- Standing approval from the owner (2026-12-28): once a change is finished and its checks pass, carry it all the way without asking each time: commit only this change's files, run `npm run desktop:local-update`, push `main`, and confirm the Vercel production site serves the new build. Report all of it in one message at the end.
+- Still ask first for data migrations, sync or auth schema changes, anything that deletes or rewrites user data, and publishing a desktop release or updater manifest to other people.
+- If another conversation's uncommitted work makes the change boundary unclear, commit and push only what can be isolated and verified, and say what was left out.
 - One conversation is not one commit. Split commits by coherent product or maintenance purpose when committing is requested.
 - Stage intentionally. When unrelated dirty changes exist, inspect the diff and stage only the files or hunks for the current work.
 - Commit messages must be in English and should describe the user-visible or maintainer-visible outcome.
