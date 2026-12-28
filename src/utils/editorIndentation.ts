@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core';
+import { setFirstLineIndent } from '../components/Editor/ParagraphIndent';
 
 const isInsideListItem = (editor: Editor) => {
   const { $from } = editor.state.selection;
@@ -63,6 +64,12 @@ export const indentEditorSelection = (editor: Editor) => {
     return true;
   }
 
+  // 普通段落：首行缩进两个字。标题、代码块这类没有首行缩进的，照旧插两个空格。
+  if (setFirstLineIndent(editor, true).found) {
+    editor.view.focus();
+    return true;
+  }
+
   return insertLeadingSpaces(editor);
 };
 
@@ -74,6 +81,12 @@ export const outdentEditorSelection = (editor: Editor) => {
   if (handledListItem) return true;
 
   if (isInsideListItem(editor)) {
+    editor.view.focus();
+    return true;
+  }
+
+  // 先去掉首行缩进；没有首行缩进的旧日记，去掉段首用空格打的缩进
+  if (setFirstLineIndent(editor, false).changed) {
     editor.view.focus();
     return true;
   }

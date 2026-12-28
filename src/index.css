@@ -6,74 +6,9 @@
    Glimmer calm writing theme
    ============================================ */
 
-@font-face {
-  font-family: 'Glimmer PuHuiTi';
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  src:
-    local('AlibabaPuHuiTi_3_45_Light'),
-    local('Alibaba PuHuiTi 3 45 Light'),
-    local('Alibaba PuHuiTi 3.045 Light');
-}
-
-@font-face {
-  font-family: 'Glimmer PuHuiTi';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src:
-    local('AlibabaPuHuiTi_3_55_Regular'),
-    local('Alibaba PuHuiTi 3 55 Regular'),
-    local('Alibaba PuHuiTi 3.055 Regular');
-}
-
-@font-face {
-  font-family: 'Glimmer PuHuiTi';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src:
-    local('AlibabaPuHuiTi_3_65_Medium'),
-    local('Alibaba PuHuiTi 3 65 Medium'),
-    local('Alibaba PuHuiTi 3.065 Medium');
-}
-
-@font-face {
-  font-family: 'Glimmer PuHuiTi';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src:
-    local('AlibabaPuHuiTi_3_75_SemiBold'),
-    local('Alibaba PuHuiTi 3 75 SemiBold'),
-    local('Alibaba PuHuiTi 3.075 SemiBold');
-}
-
-@font-face {
-  font-family: 'Glimmer PuHuiTi';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src:
-    local('AlibabaPuHuiTi_3_85_Bold'),
-    local('Alibaba PuHuiTi 3 85 Bold'),
-    local('Alibaba PuHuiTi 3.085 Bold');
-}
-
-@font-face {
-  font-family: 'Glimmer PuHuiTi';
-  font-style: normal;
-  font-weight: 800;
-  font-display: swap;
-  src:
-    local('AlibabaPuHuiTi_3_95_ExtraBold'),
-    local('Alibaba PuHuiTi 3 95 ExtraBold'),
-    local('Alibaba PuHuiTi 3.095 ExtraBold');
-}
-
 :root {
-  --glimmer-font-sans: 'Glimmer PuHuiTi', 'Alibaba PuHuiTi 3.0', 'Alibaba PuHuiTi 3', 'AlibabaPuHuiTi_3_55_Regular', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Microsoft YaHei', 'Helvetica', 'Arial', sans-serif;
+  /* 跟系统字体走：Mac 和 iPhone 上是苹方，Windows 上是微软雅黑，和飞书一样 */
+  --glimmer-font-sans: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', Arial, sans-serif;
   --aurora-primary: #182332;
   --aurora-secondary: #3d4b5f;
   --aurora-muted: #6b7789;
@@ -305,7 +240,8 @@ input, textarea, select {
   /* 设置里的「正文字号」，默认 16px 与原来一致 */
   font-size: var(--editor-font-size, 16px);
   font-feature-settings: 'kern' 1;
-  letter-spacing: -0.016em;
+  /* 正文字距不收紧，排版数值参照飞书文档，见 docs/EDITOR_TYPOGRAPHY.md */
+  letter-spacing: normal;
   /* Enable better text selection on mobile */
   -webkit-user-select: text !important;
   -moz-user-select: text !important;
@@ -354,59 +290,62 @@ input, textarea, select {
 }
 
 .ProseMirror p {
-  margin: 0.75rem 0;
-  line-height: 1.7;
+  margin: 0 0 0.5em;
+  line-height: 1.625;
 }
 
 .ProseMirror h1 {
-  font-size: var(--editor-heading-1-size, 1.85em);
-  font-weight: 700;
-  margin: 1.65rem 0 0.8rem;
-  letter-spacing: -0.025em;
+  font-size: var(--editor-heading-1-size, 1.625em);
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 1em 0 0.4em;
+  letter-spacing: -0.02em;
   color: var(--aurora-primary);
 }
 
 .ProseMirror h2 {
-  font-size: var(--editor-heading-2-size, 1.45em);
-  font-weight: 600;
-  margin: 1.45rem 0 0.7rem;
+  font-size: var(--editor-heading-2-size, 1.375em);
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 1em 0 0.36em;
   letter-spacing: -0.02em;
   color: var(--aurora-primary);
 }
 
 .ProseMirror h3 {
-  font-size: var(--editor-heading-3-size, 1.18em);
-  font-weight: 600;
-  margin: 1.2rem 0 0.6rem;
+  font-size: var(--editor-heading-3-size, 1.25em);
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 1em 0 0.4em;
   letter-spacing: -0.015em;
   color: var(--aurora-primary);
 }
 
 .ProseMirror h4 {
   font-size: var(--editor-heading-4-size, 1.08em);
-  font-weight: 600;
+  font-weight: 500;
   margin: 1.25rem 0 0.625rem;
   color: var(--aurora-primary);
 }
 
 .ProseMirror h5 {
   font-size: var(--editor-heading-5-size, 1em);
-  font-weight: 600;
+  font-weight: 500;
   margin: 1rem 0 0.5rem;
   color: var(--aurora-secondary);
 }
 
 .ProseMirror h6 {
   font-size: var(--editor-heading-6-size, 0.94em);
-  font-weight: 600;
+  font-weight: 500;
   margin: 1rem 0 0.5rem;
   color: var(--aurora-muted);
 }
 
 .ProseMirror ul,
 .ProseMirror ol {
-  padding-left: 1.5rem;
-  margin: 0.5rem 0;
+  padding-left: 1.625em;
+  margin: 0 0 0.5em;
 }
 
 .ProseMirror ul:not([data-type="taskList"]) {
@@ -419,7 +358,35 @@ input, textarea, select {
 
 .ProseMirror ul li,
 .ProseMirror ol li {
-  margin: 0.25rem 0;
+  margin: 0 0 0.5em;
+}
+
+/* 列表项里的段落不再叠一层段落间距，项与项之间只隔一次 */
+.ProseMirror li > p {
+  margin: 0;
+}
+
+.ProseMirror li > ul,
+.ProseMirror li > ol {
+  margin-top: 0.5em;
+}
+
+/* 任务清单的子清单包在 li > div 里，上面那条管不到：补上同样的半行，
+   子项和上一级的距离与子项之间一致；子清单自己不再叠底部间距，免得最后一项下面空一行。 */
+.ProseMirror li > div > ul,
+.ProseMirror li > div > ol {
+  margin-top: 0.5em;
+}
+
+.ProseMirror li ul,
+.ProseMirror li ol {
+  margin-bottom: 0;
+}
+
+/* 任务项是 flex 布局，里面的边距不会和外层合并：子清单最后一项不留底边距，交给上一级那一项。 */
+.ProseMirror li > div > ul > li:last-child,
+.ProseMirror li > div > ol > li:last-child {
+  margin-bottom: 0;
 }
 
 .ProseMirror ul ul,

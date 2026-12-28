@@ -66,6 +66,46 @@ with sync_playwright() as playwright:
     assert html().count("<ul") == 2, html()
     page.keyboard.press("Shift+Tab")
     assert html() == flat, html()
+
+    # Tab in a plain paragraph: only the first line moves in by two characters, like Feishu.
+    long_text = "做 AI 产品，最能说明你判断力的往往是这样一个细节。" * 4
+    reset("<p>" + long_text + "</p>", 5, 5)
+    page.keyboard.press("Tab")
+    assert html() == '<p data-first-indent="" style="text-indent: 2em;">' + long_text + "</p>", html()
+    lines = editor.evaluate("""el => {
+        const p = el.querySelector('p'), range = document.createRange();
+        range.selectNodeContents(p);
+        const rects = [...range.getClientRects()];
+        const size = parseFloat(getComputedStyle(p).fontSize);
+        return { first: (rects[0].left - p.getBoundingClientRect().left) / size,
+                 second: (rects[rects.length - 1].left - p.getBoundingClientRect().left) / size,
+                 count: new Set(rects.map(r => Math.round(r.top))).size };
+    }""")
+    assert lines["count"] > 1 and abs(lines["first"] - 2) < 0.1 and lines["second"] < 0.1, lines
+    # Enter keeps the indent on the new paragraph; Backspace at its start takes the indent away first.
+    page.keyboard.press("End")
+    editor.evaluate("el => el.editor.commands.focus('end')")
+    page.keyboard.press("Enter")
+    page.keyboard.type("下一段")
+    assert html().count("data-first-indent") == 2, html()
+    page.keyboard.press("Home")
+    editor.evaluate("el => { const e = el.editor; e.commands.setTextSelection(e.state.doc.content.size - 4) }")
+    page.keyboard.press("Backspace")
+    assert html().count("data-first-indent") == 1 and html().endswith("<p>下一段</p>"), html()
+    page.keyboard.press("Backspace")
+    assert html().endswith(long_text + "下一段</p>"), html()
+    # Shift+Tab removes it; a stored indent survives reopening.
+    reset('<p data-first-indent="">已缩进</p>', 2, 2)
+    assert "data-first-indent" in html(), html()
+    page.keyboard.press("Shift+Tab")
+    assert html() == "<p>已缩进</p>", html()
+    # Old entries indented with spaces still outdent; headings keep inserting spaces.
+    reset("<p>  旧缩进</p>", 4, 4)
+    page.keyboard.press("Shift+Tab")
+    assert html() == "<p>旧缩进</p>", html()
+    reset("<h2>标题</h2>", 2, 2)
+    page.keyboard.press("Tab")
+    assert html().startswith("<h2>  标题</h2>"), html()
     reset()
     page.wait_for_timeout(600)
     page.keyboard.press("ControlOrMeta+b")

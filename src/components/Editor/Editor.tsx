@@ -21,6 +21,7 @@ import { EditorToolbar } from './EditorToolbar';
 import { TextBubbleMenu } from './TextBubbleMenu';
 import { TextColorBehavior } from './textColor';
 import { EditorShortcuts } from './EditorShortcuts';
+import { ParagraphIndent } from './ParagraphIndent';
 import { LinkMenu } from './LinkMenu';
 import { TransientHighlights } from './transientHighlights';
 import { useDiarySwitch, type FocusRequest, type SearchJump } from './diarySwitch';
@@ -349,6 +350,7 @@ export const Editor: React.FC<EditorProps> = ({
     AdaptiveInk,
     TextColorBehavior,
     EditorShortcuts,
+    ParagraphIndent,
     TransientHighlights,
   ], [CustomTaskItem]);
 

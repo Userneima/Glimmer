@@ -41,7 +41,7 @@ type FilePickerWindow = Window & {
   showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
 };
 
-const EXPORT_FONT_FAMILY = '"Glimmer PuHuiTi", "Alibaba PuHuiTi 3.0", "Alibaba PuHuiTi 3", "AlibabaPuHuiTi_3_55_Regular", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
+const EXPORT_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Segoe UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", Arial, sans-serif';
 
 const WINDOWS_RESERVED_FILENAME_CHARS = new Set(['<', '>', ':', '"', '/', '\\', '|', '?', '*']);
 
@@ -229,36 +229,6 @@ export const convertToHTML = (diary: Diary): string => `<!DOCTYPE html>
 </html>`;
 
 const getExportStyles = () => `
-  @font-face {
-    font-family: 'Glimmer PuHuiTi';
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src:
-      local('AlibabaPuHuiTi_3_55_Regular'),
-      local('Alibaba PuHuiTi 3 55 Regular'),
-      local('Alibaba PuHuiTi 3.055 Regular');
-  }
-  @font-face {
-    font-family: 'Glimmer PuHuiTi';
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src:
-      local('AlibabaPuHuiTi_3_75_SemiBold'),
-      local('Alibaba PuHuiTi 3 75 SemiBold'),
-      local('Alibaba PuHuiTi 3.075 SemiBold');
-  }
-  @font-face {
-    font-family: 'Glimmer PuHuiTi';
-    font-style: normal;
-    font-weight: 700;
-    font-display: swap;
-    src:
-      local('AlibabaPuHuiTi_3_85_Bold'),
-      local('Alibaba PuHuiTi 3 85 Bold'),
-      local('Alibaba PuHuiTi 3.085 Bold');
-  }
   body {
     font-family: ${EXPORT_FONT_FAMILY};
     max-width: 800px;
@@ -335,7 +305,7 @@ const createCombinedHTML = (diaries: Diary[]) => `<!DOCTYPE html>
 
 // 把正文拆成一段一段：每个标题、段落、列表项、引用各成一段。以前是整篇取纯文字再按换行切，
 // 相邻两个段落之间没有换行，就被拼成了一段。
-type DocBlock = { text: string; heading?: 1 | 2 | 3; indent: number };
+type DocBlock = { text: string; heading?: 1 | 2 | 3; indent: number; firstLineIndent?: boolean };
 
 export const htmlToDocBlocks = (html: string): DocBlock[] => {
   const blocks: DocBlock[] = [];
@@ -368,7 +338,10 @@ export const htmlToDocBlocks = (html: string): DocBlock[] => {
         walkList(child, 0);
       } else if (tag === 'p' || tag === 'pre' || tag === 'blockquote' || tag === 'tr') {
         if (tag === 'blockquote' && child.children.length > 0) walk(child);
-        else pushText(tag === 'tr' ? Array.from(child.children).map((cell) => cell.textContent ?? '').join(' | ') : child.textContent ?? '', { indent: 0 });
+        else pushText(tag === 'tr' ? Array.from(child.children).map((cell) => cell.textContent ?? '').join(' | ') : child.textContent ?? '', {
+          indent: 0,
+          ...(tag === 'p' && child.hasAttribute('data-first-indent') ? { firstLineIndent: true } : {}),
+        });
       } else if (child.children.length > 0) {
         walk(child);
       } else {
@@ -409,6 +382,8 @@ const diaryToDocParagraphs = (diary: Diary, includeSpacingAfter = true) => {
         text: block.text,
         ...(block.heading ? { heading: [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3][block.heading - 1] } : {}),
         ...(block.indent > 0 ? { indent: { left: block.indent * 360 } } : {}),
+        // 首行缩进两个字：Word 默认五号字 10.5 磅，一个字 210 缇
+        ...(block.firstLineIndent ? { indent: { firstLine: 420 } } : {}),
         spacing: { after: 100 },
       })
     ),
