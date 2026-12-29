@@ -1,10 +1,21 @@
 export type LongTermFocusItem = {
   name: string;
   next: string | null;
+  // 「有截止的事」那一节里的事才有：截止那天的本地零点。在推的事为 null。
+  due: number | null;
 };
 
 // 「长期任务」文档里标题含这几个字的那一节，就是顶部横栏要显示的清单。
+// 「在推」是 2026-12-30 起的写法，「长期在做」是更早的写法，两种都认。
 export const LONG_TERM_FOCUS_HEADING = '长期在做';
+const FOCUS_HEADINGS = ['在推', LONG_TERM_FOCUS_HEADING];
+// 答应了别人、有日子的事放在标题含「截止」的那一节，截止前 DUE_SOON_DAYS 天内（含已过期）才上横栏。
+const DUE_HEADING = '截止';
+export const DUE_SOON_DAYS = 7;
+const DUE_PREFIX = /^截止\s*[:：]?\s*/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type ParsedItem = { name: string; next: string | null; dueText: string | null };
 
 const NEXT_PREFIX = /^下一步\s*[:：]?\s*/;
 
@@ -26,16 +37,17 @@ const ownText = (li: Element) => {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 };
 
-const parseItem = (li: Element): LongTermFocusItem | null => {
+const parseItem = (li: Element): ParsedItem | null => {
   // 勾掉的事不再显示。
   if (li.getAttribute('data-checked') === 'true') return null;
   let name = ownText(li);
   let next: string | null = null;
+  let dueText: string | null = null;
 
   li.querySelectorAll(':scope > ul > li, :scope > ol > li').forEach((child) => {
-    if (next !== null) return;
     const text = ownText(child);
-    if (NEXT_PREFIX.test(text)) next = text.replace(NEXT_PREFIX, '').trim() || null;
+    if (next === null && NEXT_PREFIX.test(text)) next = text.replace(NEXT_PREFIX, '').trim() || null;
+    if (dueText === null && DUE_PREFIX.test(text)) dueText = text.replace(DUE_PREFIX, '').trim();
   });
 
   // 也认写在同一行里的「名字；下一步：…」。前面要有标点或空格隔开，「没有下一步的事」这种句子不拆。
@@ -49,37 +61,81 @@ const parseItem = (li: Element): LongTermFocusItem | null => {
   }
 
   if (!name) return null;
-  return { name, next };
+  return { name, next, dueText };
 };
 
 const listItems = (list: Element) =>
   Array.from(list.querySelectorAll(':scope > li'))
     .map(parseItem)
-    .filter((item): item is LongTermFocusItem => item !== null);
+    .filter((item): item is ParsedItem => item !== null);
 
-export const parseLongTermFocus = (html: string): LongTermFocusItem[] => {
-  if (!html || !(html.includes(LONG_TERM_FOCUS_HEADING) || html.includes('下一步'))) return [];
+const startOfDay = (ms: number) => {
+  const date = new Date(ms);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+};
+
+// 「截止：2027-01-05」「截止：1-05 交初稿」「截止：1月5日」「截止：1/5」都认，取写在最前面的日子。
+// 没写年份时取离今天最近的那一年（12 月写「1-05」是明年，1 月写「12-28」是去年）。读不出日子返回 null。
+export const parseDueDate = (text: string, now: number): number | null => {
+  const full = text.match(/(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/);
+  const short = full ? null : text.match(/(\d{1,2})\s*(?:[-/.]|月)\s*(\d{1,2})/);
+  const [year, month, day] = full
+    ? [Number(full[1]), Number(full[2]), Number(full[3])]
+    : short ? [null, Number(short[1]), Number(short[2])] : [null, 0, 0];
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const at = (y: number) => {
+    const date = new Date(y, month - 1, day);
+    return date.getMonth() === month - 1 ? date.getTime() : null;
+  };
+  if (year !== null) return at(year);
+  const thisYear = new Date(now).getFullYear();
+  const today = startOfDay(now);
+  const candidates = [thisYear - 1, thisYear, thisYear + 1]
+    .map(at)
+    .filter((value): value is number => value !== null);
+  if (candidates.length === 0) return null;
+  return candidates.reduce((best, value) => (Math.abs(value - today) < Math.abs(best - today) ? value : best));
+};
+
+// 截止那天和今天差几天：0 是今天，负数是已经过了。
+export const daysUntil = (due: number, now: number) => Math.round((due - startOfDay(now)) / DAY_MS);
+
+const isHeading = (el: Element) => /^H[1-6]$/.test(el.tagName);
+
+// 从某个标题开始，到下一个同级或更高的标题为止，这一节里所有顶层列表项。
+const sectionItems = (blocks: Element[], start: number): ParsedItem[] => {
+  const level = Number(blocks[start].tagName[1]);
+  const items: ParsedItem[] = [];
+  for (const el of blocks.slice(start + 1)) {
+    if (isHeading(el) && Number(el.tagName[1]) <= level) break;
+    if (el.tagName === 'UL' || el.tagName === 'OL') items.push(...listItems(el));
+  }
+  return items;
+};
+
+export const parseLongTermFocus = (html: string, now: number = Date.now()): LongTermFocusItem[] => {
+  if (!html || !(FOCUS_HEADINGS.some((heading) => html.includes(heading)) || html.includes('下一步'))) return [];
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const blocks = Array.from(doc.body.children);
-  const start = blocks.findIndex(
-    (el) => /^H[1-6]$/.test(el.tagName) && (el.textContent ?? '').includes(LONG_TERM_FOCUS_HEADING),
-  );
+  const headingIndex = (word: string) => blocks.findIndex((el) => isHeading(el) && (el.textContent ?? '').includes(word));
+  const start = FOCUS_HEADINGS.map(headingIndex).find((index) => index >= 0) ?? -1;
 
-  // 没写「长期在做」标题时，文档里每个写了「下一步」的顶层列表项都算一件长期的事。
+  // 没写「在推」标题时，文档里每个写了「下一步」的顶层列表项都算一件长期的事。
   // 复制粘贴时标题行很容易丢，不能因为少一个标题整栏就不显示。
   if (start < 0) {
     return blocks
       .filter((el) => el.tagName === 'UL' || el.tagName === 'OL')
       .flatMap(listItems)
-      .filter((item) => item.next !== null);
+      .filter((item) => item.next !== null)
+      .map(({ name, next }) => ({ name, next, due: null }));
   }
 
-  const level = Number(blocks[start].tagName[1]);
-  const items: LongTermFocusItem[] = [];
-  for (const el of blocks.slice(start + 1)) {
-    // 到下一个同级或更高的标题为止。
-    if (/^H[1-6]$/.test(el.tagName) && Number(el.tagName[1]) <= level) break;
-    if (el.tagName === 'UL' || el.tagName === 'OL') items.push(...listItems(el));
-  }
-  return items;
+  const focus = sectionItems(blocks, start).map(({ name, next }) => ({ name, next, due: null }));
+  const dueStart = headingIndex(DUE_HEADING);
+  // 在推的排前面，按他排的顺序；快到期的跟在后面，按截止日子先后。
+  const dueSoon = dueStart < 0 ? [] : sectionItems(blocks, dueStart)
+    .map(({ name, next, dueText }) => ({ name, next, due: dueText === null ? null : parseDueDate(dueText, now) }))
+    .filter((item): item is LongTermFocusItem & { due: number } => item.due !== null && daysUntil(item.due, now) <= DUE_SOON_DAYS)
+    .sort((a, b) => a.due - b.due);
+  return [...focus, ...dueSoon];
 };

@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronRight, Target } from 'lucide-react';
 import { t } from '../../i18n';
-import { parseLongTermFocus, shortName } from '../../utils/longTermFocus';
+import { daysUntil, parseLongTermFocus, shortName } from '../../utils/longTermFocus';
 import { toDateInputValue } from '../../utils/date';
 import { shouldExpandFocusStrip } from '../../utils/focusStripVisibility';
 import { PROGRESS_HOME, findProgressGroup, progressView, type ProgressGroup } from '../../utils/progressFeed';
 import { openProgressLink, progressStore, startProgressPolling } from '../../utils/progressFeedBridge';
 
-// 每篇日记上方的「长期在做」。内容只从「长期任务」文档里读，这里不能编辑：
+// 每篇日记上方的「在推」。内容只从「长期任务」文档里读，这里不能编辑：
+// 显示「在推」那一节的事，加上「有截止的事」里 7 天内要到期的（见 longTermFocus.ts）。
 // 改就点过去在文档里改，免得同一份清单在两处各有一份。
 // 手动收起的状态一直有效；除此之外，每天第一次打开时展开一次，之后收成一行。
 const MANUAL_COLLAPSED_KEY = 'glimmer-longterm-strip-collapsed';
@@ -36,6 +37,17 @@ const todayKey = () => toDateInputValue(Date.now());
 // 进展那边的颜色：粉色是做了一半，橙色是有卡住的。日记里不闪，免得打扰写字。
 const PROGRESS_DOING_COLOR = '#d98aa6';
 const PROGRESS_STUCK_COLOR = '#e0954f';
+
+// 快到截止的事在下一步前面标一句还剩几天，颜色和「卡住」同一种橙色。
+const dueLabel = (due: number) => {
+  const days = daysUntil(due, Date.now());
+  if (days === 0) return t('Due today');
+  return days > 0 ? t('Due in days', { count: days }) : t('Overdue days', { count: -days });
+};
+
+const DueTag: React.FC<{ due: number }> = ({ due }) => (
+  <span className="mr-1.5 shrink-0" style={{ color: PROGRESS_STUCK_COLOR }}>{dueLabel(due)}</span>
+);
 
 const clockOf = (ms: number) => {
   const date = new Date(ms);
@@ -232,7 +244,7 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
           >
             {collapsed ? <ChevronRight size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
             <Target size={13} strokeWidth={1.75} className="shrink-0" />
-            <span className="shrink-0">{collapsed ? t('Long-term focus label') : t('Long-term focus', { count: items.length })}</span>
+            <span className="shrink-0">{collapsed ? t('Long-term focus label') : t('Long-term focus', { count: items.filter((item) => item.due === null).length })}</span>
             {collapsed && (
               <span className="min-w-0 truncate font-normal text-primary-400">
                 {items.map((item) => displayName(item.name)).join(' · ')}
@@ -283,6 +295,7 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
               const row = item.next === null ? (
                 <div className="-mx-2 flex min-w-0 flex-1 items-baseline gap-3 rounded-md px-2 py-1">
                   {nameSpan}
+                  {item.due !== null ? <span className="text-[13px]"><DueTag due={item.due} /></span> : null}
                 </div>
               ) : (
                 <button
@@ -294,6 +307,7 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
                 >
                   {nameSpan}
                   <span className={`min-w-0 flex-1 text-[13px] text-primary-500 ${rowOpen ? 'whitespace-normal' : 'truncate'}`}>
+                    {item.due !== null ? <DueTag due={item.due} /> : null}
                     {item.next}
                   </span>
                 </button>
