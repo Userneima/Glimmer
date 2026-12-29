@@ -25,7 +25,7 @@ Vercel 配置写在 `vercel.json`，当前只运行 `build:web`，输出目录�
 
 正式地址：`https://glimmer-diary-kappa.vercel.app`（Vercel 项目 `glimmer-diary`），推到 main 自动部署到 Production。手机和网页都用这个地址，国内要挂代理。
 
-网页带离线副本（service worker），打开时先显示存着的那一版，同时在后台下载新版。新版下好后，页面在前台、这次打开或切回来以后没点没打字、且已过 5 秒，就自动刷新一次换上；碰过就等下次切回来再换，不在写字或翻看时刷新（`src/utils/appUpdate.ts`）。桌面版不注册离线副本。
+网页带离线副本（service worker）。每次打开页面都先向服务器要最新版，3 秒没回应或离线才用存着的那份，所以发版后打开就是新版（`vite.config.ts`）。一直开着没关的页面，离线副本换成新版后，等页面在前台、这次打开或切回来以后没点没打字、且已过 5 秒，自动刷新一次；碰过就等下次切回来再换，不在写字或翻看时刷新（`src/utils/appUpdate.ts`）。桌面版不注册离线副本。
 
 云同步靠 Vercel 项目里的两个 Production 环境变量 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY`（值与本机 `.env` 相同）。缺了它们，打包出来的网页没有云同步配置、无法登录。改了这两个值要重新部署才生效。
 
