@@ -12,7 +12,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 新版下好后不自己接管，由 src/utils/appUpdate.ts 挑不打扰的时候换上并刷新。
+      registerType: 'prompt',
+      injectRegister: false,
       workbox: {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
