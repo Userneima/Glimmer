@@ -171,12 +171,15 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
   // 哪几件展开了「没收尾」的清单，同样按名字记、不记忆。
   const [openProgress, setOpenProgress] = useState<Set<string>>(() => new Set<string>());
   const { snapshot: progress, stale: progressStale } = useProgressSnapshot();
-  const hiddenCount = items.length - VISIBLE_COUNT;
+  // 只有在推的事会被收起；快到期的事总是露出来，排在在推后面。
+  const focusItems = items.filter((item) => item.due === null);
+  const dueItems = items.filter((item) => item.due !== null);
+  const hiddenCount = focusItems.length - VISIBLE_COUNT;
   const showAll = expanded && hiddenCount > 0;
   // 清单删到五件以内时忘掉「展开全部」，以后再变长还是先露前五件。
   if (hiddenCount <= 0 && expanded) setExpanded(false);
   // 文档里按他排的顺序，靠前的就是他当前最在意的。
-  const visibleItems = showAll ? items : items.slice(0, VISIBLE_COUNT);
+  const visibleItems = showAll ? items : [...focusItems.slice(0, VISIBLE_COUNT), ...dueItems];
   // 括号前的短名撞了就显示全名，不然几件事看起来一样。
   const shortNameCounts = new Map<string, number>();
   items.forEach((item) => {
@@ -244,7 +247,7 @@ export const LongTermFocusStrip: React.FC<LongTermFocusStripProps> = ({ sourceHt
           >
             {collapsed ? <ChevronRight size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
             <Target size={13} strokeWidth={1.75} className="shrink-0" />
-            <span className="shrink-0">{collapsed ? t('Long-term focus label') : t('Long-term focus', { count: items.filter((item) => item.due === null).length })}</span>
+            <span className="shrink-0">{collapsed ? t('Long-term focus label') : t('Long-term focus', { count: focusItems.length })}</span>
             {collapsed && (
               <span className="min-w-0 truncate font-normal text-primary-400">
                 {items.map((item) => displayName(item.name)).join(' · ')}
